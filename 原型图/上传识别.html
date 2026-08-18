@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<!--
+  ================================================================
+  上传识别页 upload.html ｜ 垃圾分类识别系统（演示版 · 全部假数据）
+  单文件交付：内联 CSS + JS，图表均为原生 canvas 自绘，无外部依赖。
+  打开方式：浏览器直接打开本文件即可。
+
+  ─────────────────────────────────────────────
+  【组件清单】(为后续 React 复现)
+  1  Sidebar        左侧 88px 图标导航（emoji 圆角方块，当前页⬆️橙色高亮）
+  2  Topbar         顶栏（系统名小字 + 页面名大字 / 月亮 / 铃铛红点 / 橙色圆头像）
+  3  UploadCard     上传卡：虚线拖拽区（hover 橙边橙底）+ 识别队列列表
+  4  CompareCard    对比卡：胶囊分段(标注图/原图/并排对比) + 16:9 黑色检测画布 + 字幕
+  5  DonutCard      类别分布环形图（四色环 + 中心总数 + 右侧三列图例）
+  6  DetailTable    检测明细表（#/类别/置信度/框坐标/级别徽章）
+  7  OverviewTable  批量概览表（文件/目标数/平均置信度/耗时/状态）
+  8  HistoryCard    识别历史卡（日期筛选 select + 搜索 + CSV 导出 + 历史表）
+  9  SessionKpi     本次会话卡（绿点就绪 + 三行 KPI + 批量进度条）
+  10 CategoryAcc    类别累计卡（四条圆头横条，随识别累加）
+  11 SparkCard      识别耗时卡（蓝色 sparkline，随识别追加点）
+  12 HintCard       提示卡（灰底，info 蓝徽章）
+  13 通用            Badge 徽章 / ProgressBar 进度条 / Primary / Ghost / Text 按钮
+
+  ─────────────────────────────────────────────
+  【状态清单】(统一挂在 state 对象下)
+  - queue[]          当前批队列 [{id,name,size,status,progress,elapsed,result}]
+                     status: queued|recognizing|done|failed
+  - batchDone        当前批已处理数量(含失败)，驱动批量进度条
+  - session          会话累计 { targets, confSum, confCount, catAcc{}, durations[] }
+  - current          当前展示到 B/C 区的识别结果（空 = 无结果）
+  - tab              CompareCard 分段: 'anno'|'raw'|'split'
+  - kw               HistoryCard 搜索关键字
+  - busy             是否正在批量识别（防止重入）
+
+  ─────────────────────────────────────────────
+  【API 清单】(window.API，全部以假数据模拟，注明将来后端路径)
+  - API.upload(files)         → POST /api/upload/batch
+  - API.getResult(id)         → GET  /api/upload/result/{id}
+  - API.getHistory()          → GET  /api/history
+  - API.exportCsv(rows)       → GET  /api/history/export?fmt=csv
+  - (进度实时流建议接)          → SSE /api/upload/recognize/{id}  替代本地 setInterval
+  ================================================================
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="upload.title">垃圾分类识别系统 · 上传识别</title>
+<!-- 主题预置 + 统一外壳样式（body.light 待 DOM 就绪再补，避免闪烁） -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light'){document.documentElement.setAttribute('data-theme','light');var _f=function(){document.body.classList.add('light');};if(document.body)_f();else document.addEventListener('DOMContentLoaded',_f);}}catch(e){}</script>
+<link rel="stylesheet" href="_shell.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0B0B0D; --card:#17171B; --block:#1E1E23;
+    --line:rgba(255,255,255,.06);
+    --tx1:#F5F5F7; --tx2:#B8B8C0; --tx3:#8A8A93;
+    --orange:#E8542F; --green:#3DDC84; --yellow:#F5B841;
+    --red:#FF4D4F; --blue:#4C8DFF;
+  }
+  html,body { background:var(--bg); color:var(--tx1); }
+  body {
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:13px; -webkit-font-smoothing:antialiased;
+  }
+  button { font-family:inherit; color:inherit; }
+  .mono { font-variant-numeric:tabular-nums; }
+
+  /* ── 骨架：侧栏 / 顶栏 / 内容两列布局 均由统一外壳 _shell.css 提供 ── */
+
+  /* ── 卡片 ── */
+  .card { background:var(--card); border-radius:14px; padding:16px; }
+  .card-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; }
+  .card-title { font-size:15px; font-weight:700; }
+  .card-sub { font-size:11px; color:var(--tx3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .btn-row { display:flex; gap:8px; align-items:center; }
+
+  /* ── 按钮 ── */
+  .btn { border:none; cursor:pointer; border-radius:10px; font-size:12px; padding:8px 16px; transition:background .15s,color .15s,border-color .15s; }
+  .btn-primary { background:var(--orange); color:#fff; font-weight:600; }
+  .btn-primary:hover { background:#f2603a; }
+  .btn-primary:disabled { opacity:.45; cursor:not-allowed; }
+  .btn-ghost { background:transparent; border:1px solid rgba(255,255,255,.12); color:var(--tx2); }
+  .btn-ghost:hover { background:var(--block); color:var(--tx1); }
+  .btn-ghost:disabled { opacity:.45; cursor:not-allowed; }
+  .btn-text { background:none; border:none; color:var(--blue); cursor:pointer; font-size:12px; padding:2px 4px; }
+  .btn-text:hover { text-decoration:underline; }
+
+  /* ── 徽章 ── */
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:6px; line-height:1.6; white-space:nowrap; }
+  .badge-gray   { background:rgba(138,138,147,.14); color:var(--tx3); }
+  .badge-blue   { background:rgba(76,141,255,.14);  color:var(--blue); }
+  .badge-green  { background:rgba(61,220,132,.14);  color:var(--green); }
+  .badge-red    { background:rgba(255,77,79,.14);   color:var(--red); }
+  .badge-yellow { background:rgba(245,184,65,.14);  color:var(--yellow); }
+
+  /* ── A 上传卡 ── */
+  .drop-zone {
+    border:2px dashed rgba(255,255,255,.12); border-radius:14px;
+    padding:36px 16px; text-align:center; cursor:pointer; color:var(--tx3);
+    transition:border-color .15s, background .15s, color .15s;
+  }
+  .drop-zone:hover, .drop-zone.drag { border-color:var(--orange); background:rgba(232,84,47,.06); color:var(--tx2); }
+  .drop-zone .cloud { display:block; font-size:32px; margin-bottom:8px; }
+  .drop-tip { font-size:12px; }
+
+  .queue { margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+  .queue-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .queue-list { max-height:330px; overflow:auto; }
+  .queue-item { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .queue-item:last-child { border-bottom:none; }
+  .thumb {
+    width:48px;height:48px;border-radius:10px; background:var(--block); flex-shrink:0;
+    display:grid;place-items:center; font-size:15px; font-weight:600; color:var(--tx3);
+  }
+  .qi-info { flex:1; min-width:0; }
+  .qi-name { font-size:13px; color:var(--tx1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .qi-meta { display:flex; align-items:center; gap:10px; margin-top:3px; font-size:11px; color:var(--tx3); }
+  .qi-time { font-variant-numeric:tabular-nums; }
+  .qi-bar { width:150px; flex-shrink:0; }
+
+  .progress-bar { height:6px; background:var(--block); border-radius:99px; overflow:hidden; position:relative; }
+  .progress-bar .bar { height:100%; width:0; border-radius:99px; position:relative; transition:width .12s linear; }
+  .progress-bar.active .bar { background:var(--orange); }
+  .progress-bar.active .bar::after {
+    content:''; position:absolute; top:0;bottom:0; width:34%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
+    animation:flow .85s linear infinite;
+  }
+  .progress-bar.done .bar { background:var(--green); }
+  .progress-bar.failed .bar { background:var(--red); }
+  @keyframes flow { 0%{transform:translateX(-100%);} 100%{transform:translateX(300%);} }
+
+  /* ── B 对比卡 ── */
+  .tabs { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .tab { border:none; background:transparent; color:var(--tx3); font-size:12px; padding:5px 12px; border-radius:8px; cursor:pointer; }
+  .tab:hover { color:var(--tx2); }
+  .tab.active { background:var(--orange); color:#fff; }
+  .canvas-frame { position:relative; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:16/9; }
+  .canvas-frame canvas { position:absolute; top:0; bottom:0; left:0; width:100%; height:100%; display:block; }
+  .canvas-divider { position:absolute; top:0; bottom:0; left:50%; width:1px; background:rgba(255,255,255,.22); z-index:2; }
+  .frame-sub {
+    position:absolute; right:8px; bottom:8px; z-index:3; white-space:nowrap;
+    font-size:11px; color:var(--tx1); background:rgba(0,0,0,.55);
+    padding:3px 9px; border-radius:6px; font-variant-numeric:tabular-nums;
+  }
+
+  /* ── C 结果三卡 ── */
+  .c-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  @media (max-width:1000px){ .c-grid{ grid-template-columns:1fr; } }
+  .donut-wrap { display:flex; align-items:center; gap:14px; }
+  .donut { position:relative; width:120px; height:120px; flex-shrink:0; }
+  .donut canvas { width:100%; height:100%; display:block; }
+  .donut-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .donut-center b { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .donut-center span { font-size:10px; color:var(--tx3); margin-top:2px; }
+  .donut-legend { flex:1; display:flex; flex-direction:column; gap:9px; min-width:0; }
+  .dl-row { display:grid; grid-template-columns:auto 1fr auto auto; gap:8px; align-items:center; font-size:12px; }
+  .dl-dot { width:8px; height:8px; border-radius:2px; }
+  .dl-name { color:var(--tx2); }
+  .dl-num { color:var(--tx1); text-align:right; font-variant-numeric:tabular-nums; }
+  .dl-pct { color:var(--tx3); text-align:right; min-width:34px; font-variant-numeric:tabular-nums; }
+
+  .tbl-wrap { overflow:hidden; border-radius:10px; }
+  table { width:100%; border-collapse:separate; border-spacing:0; }
+  thead th {
+    text-align:left; font-size:11px; font-weight:500; color:var(--tx3);
+    background:var(--block); padding:8px 10px; white-space:nowrap;
+  }
+  thead th:first-child { border-radius:8px 0 0 8px; }
+  thead th:last-child { border-radius:0 8px 8px 0; }
+  tbody td { padding:9px 10px; font-size:12px; color:var(--tx2); border-bottom:1px solid var(--line); }
+  tbody tr:last-child td { border-bottom:none; }
+  tbody tr:hover { background:var(--block); }
+  tbody td:first-child { color:var(--tx1); }
+  tr.empty td { text-align:center; color:var(--tx3); padding:18px 0; }
+
+  /* ── D 识别历史 ── */
+  .toolbar { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+  .toolbar select, .toolbar input {
+    background:var(--block); border:1px solid var(--line); color:var(--tx1);
+    border-radius:8px; font-size:12px; padding:6px 10px; outline:none;
+  }
+  .toolbar input { flex:1; min-width:120px; max-width:240px; }
+  .toolbar input::placeholder { color:var(--tx3); }
+  .flex-sp { flex:1; }
+
+  /* ── E 本次会话 ── */
+  .status-pill { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--green); }
+  .status-pill .dot { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 6px rgba(61,220,132,.8); }
+  .kpi-row { display:flex; justify-content:space-between; align-items:baseline; padding:9px 0; border-bottom:1px solid var(--line); }
+  .kpi-row:last-of-type { border-bottom:none; }
+  .kpi-label { font-size:12px; color:var(--tx2); }
+  .kpi-num { font-size:32px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+  .batch-prog { margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .bp-hd { display:flex; justify-content:space-between; font-size:12px; margin-bottom:8px; }
+  .bp-label { color:var(--tx2); }
+  .bp-count { color:var(--tx1); font-variant-numeric:tabular-nums; }
+  .batch-prog .progress-bar { height:8px; }
+
+  /* ── F 类别累计 ── */
+  .cat-row { margin-bottom:12px; }
+  .cat-row:last-child { margin-bottom:0; }
+  .cat-hd { display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px; }
+  .cat-hd .name { color:var(--tx2); }
+  .cat-hd .val { color:var(--tx1); font-variant-numeric:tabular-nums; }
+  .cat-dot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; vertical-align:1px; }
+  .bar-h { height:6px; background:var(--block); border-radius:99px; overflow:hidden; }
+  .bar-h i { display:block; height:100%; border-radius:99px; transition:width .4s ease; }
+
+  /* ── G 识别耗时 ── */
+  .spark-num { font-size:20px; font-weight:700; color:var(--blue); font-variant-numeric:tabular-nums; }
+  .spark-box { width:100%; height:90px; display:block; }
+
+  /* ── H 提示 ── */
+  .card-hint { background:#141418; }
+  .hint-text { font-size:12px; color:var(--tx3); line-height:1.7; }
+
+  .toast {
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:99;
+    background:var(--card); border:1px solid rgba(255,255,255,.08);
+    color:var(--tx1); padding:10px 16px; border-radius:10px; font-size:12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 统一外壳：侧边栏 + 顶栏由 _shell.js 注入 -->
+  <aside class="sidebar" id="shellSidebar"></aside>
+
+  <div class="wrap">
+    <header class="topbar" id="shellTopbar"></header>
+
+    <div class="content">
+      <!-- 主区 -->
+      <main class="main-col">
+        <!-- A 上传卡 -->
+        <section class="card">
+          <div class="drop-zone" id="dropZone">
+            <span class="cloud">☁️</span>
+            <p class="drop-tip" data-i18n="upload.dropTip">拖拽或点击上传，支持 JPG/PNG，可多选</p>
+          </div>
+          <div class="queue" id="queue" hidden>
+            <div class="queue-hd">
+              <span class="card-title" data-i18n="upload.queue">识别队列</span>
+              <div class="btn-row">
+                <button class="btn btn-ghost" id="btnClear" data-i18n="upload.clear">清空</button>
+                <button class="btn btn-primary" id="btnStart" data-i18n="upload.startBatch">开始批量识别</button>
+              </div>
+            </div>
+            <div class="queue-list" id="queueList"></div>
+          </div>
+        </section>
+
+        <!-- B 对比卡 -->
+        <section class="card">
+          <div class="card-hd">
+            <span class="card-title" data-i18n="upload.preview">识别结果预览</span>
+            <div class="tabs" id="tabs">
+              <button class="tab active" data-tab="anno" data-i18n="upload.tab.anno">标注图</button>
+              <button class="tab" data-tab="raw" data-i18n="upload.tab.raw">原图</button>
+              <button class="tab" data-tab="split" data-i18n="upload.tab.split">并排对比</button>
+            </div>
+          </div>
+          <div class="canvas-frame" id="frame">
+            <canvas id="cvAnno"></canvas>
+            <canvas id="cvRaw"></canvas>
+            <div class="canvas-divider" id="frameDivider" hidden></div>
+            <div class="frame-sub" id="frameSub" hidden></div>
+          </div>
+        </section>
+
+        <!-- C 结果三卡 -->
+        <div class="c-grid">
+          <section class="card">
+            <div class="card-hd"><span class="card-title" data-i18n="upload.donut">类别分布</span></div>
+            <div class="donut-wrap">
+              <div class="donut">
+                <canvas id="donut"></canvas>
+                <div class="donut-center"><b id="donutTotal">—</b><span data-i18n="upload.donutTotal">目标总数</span></div>
+              </div>
+              <div class="donut-legend" id="donutLegend"></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-hd">
+              <span class="card-title" data-i18n="upload.detail">检测明细</span>
+              <span class="card-sub" id="detailSub"></span>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>#</th><th data-i18n="upload.th.cat">类别</th><th data-i18n="upload.th.conf">置信度</th><th data-i18n="upload.th.box">框坐标</th><th data-i18n="upload.th.level">级别</th></tr></thead>
+                <tbody id="detailBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-hd">
+              <span class="card-title" data-i18n="upload.overview">批量概览</span>
+              <span class="card-sub" data-i18n="upload.overviewSub">当前批次</span>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th data-i18n="upload.th.file">文件</th><th data-i18n="upload.th.targets">目标数</th><th data-i18n="upload.th.avgconf">平均置信度</th><th data-i18n="upload.th.dur">耗时</th><th data-i18n="upload.th.status">状态</th></tr></thead>
+                <tbody id="overviewBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- D 识别历史 -->
+        <section class="card">
+          <div class="card-hd"><span class="card-title" data-i18n="upload.history">识别历史</span></div>
+          <div class="toolbar">
+            <select id="dateSel">
+              <option data-i18n="upload.hist.range.today">今天</option><option data-i18n="upload.hist.range.week">本周</option><option data-i18n="upload.hist.range.month">本月</option><option data-i18n="upload.hist.range.all">全部</option>
+            </select>
+            <input id="searchInput" type="text" placeholder="搜索文件名…" data-i18n-ph="upload.searchPh">
+            <span class="flex-sp"></span>
+            <button class="btn btn-ghost" id="btnExport" data-i18n="upload.export">导出 CSV</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th data-i18n="upload.hist.th.time">时间</th><th data-i18n="upload.hist.th.file">文件名</th><th data-i18n="upload.hist.th.targets">目标数</th><th data-i18n="upload.hist.th.topcat">Top 类别</th><th data-i18n="upload.hist.th.act">操作</th></tr></thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- 右栏 -->
+      <aside class="right-col">
+        <!-- E 本次会话 -->
+        <section class="card">
+          <div class="card-hd">
+            <span class="card-title" data-i18n="upload.session">本次会话</span>
+            <span class="status-pill"><span class="dot"></span><span data-i18n="upload.ready">就绪</span></span>
+          </div>
+          <div class="kpi-row"><span class="kpi-label" data-i18n="upload.session.files">本批文件数</span><span class="kpi-num" id="kpiFiles">—</span></div>
+          <div class="kpi-row"><span class="kpi-label" data-i18n="upload.session.targets">总目标数</span><span class="kpi-num" id="kpiTargets">—</span></div>
+          <div class="kpi-row"><span class="kpi-label" data-i18n="upload.session.avgconf">平均置信度</span><span class="kpi-num" id="kpiConf">—</span></div>
+          <div class="batch-prog">
+            <div class="bp-hd"><span class="bp-label" data-i18n="upload.batchProg">批量进度</span><span class="bp-count" id="bpCount">0 / 0 完成</span></div>
+            <div class="progress-bar"><div class="bar" id="bpBar" style="width:0;background:#E8542F"></div></div>
+          </div>
+        </section>
+
+        <!-- F 类别累计 -->
+        <section class="card">
+          <div class="card-hd">
+            <span class="card-title" data-i18n="upload.catAcc">类别累计</span>
+            <span class="card-sub" data-i18n="upload.catAccSub">本会话累加</span>
+          </div>
+          <div id="catList"></div>
+        </section>
+
+        <!-- G 识别耗时 -->
+        <section class="card">
+          <div class="card-hd">
+            <span class="card-title" data-i18n="upload.spark">识别耗时</span>
+            <span class="spark-num" id="sparkNum">—</span>
+          </div>
+          <canvas class="spark-box" id="spark"></canvas>
+        </section>
+
+        <!-- H 提示 -->
+        <section class="card card-hint">
+          <div class="card-hd">
+            <span class="card-title" data-i18n="upload.hint">提示</span>
+            <span class="badge badge-blue">info</span>
+          </div>
+          <p class="hint-text" data-i18n="upload.hintText">单批上限 20 张 · 大于 10MB 自动压缩</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="image/png,image/jpeg" multiple hidden>
+
+<script src="_i18n.js"></script>
+<script src="_shell.js"></script>
+<script>
+/* ================= 工具 ================= */
+const t  = I18N.t.bind(I18N);   // 动态文本翻译
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+function formatSize(b){
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+function toast(msg){
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+/* ================= 常量：分类与颜色（与首页一致） ================= */
+const CATS = ['recyclable','kitchen','harmful','other'];
+const CAT = {
+  recyclable:{ label:t('common.cat.recyclable'), color:'#3DDC84' },  // 绿
+  kitchen:   { label:t('common.cat.kitchen'),    color:'#F5B841' },  // 黄
+  harmful:   { label:t('common.cat.harmful'),    color:'#FF4D4F' },  // 红
+  other:     { label:t('common.cat.other'),      color:'#4C8DFF' },  // 蓝
+};
+// 检测类别 → 所属分类
+const CLS_CAT = {
+  plastic:'recyclable', bottle:'recyclable', glass:'recyclable', can:'recyclable',
+  leftover:'kitchen', battery:'harmful', paper:'other', bag:'other',
+};
+const MAX_BATCH = 20;
+const RECOG_MS = 1200;     // 单条模拟识别时长 1.2s
+const FAIL_AT  = 3;        // 演示红状态：批内第4个(索引3)固定失败，接后端后删此逻辑
+
+const countBy = boxes => {
+  const c = {recyclable:0, kitchen:0, harmful:0, other:0};
+  boxes.forEach(b => c[b.cat]++);
+  return c;
+};
+const avgConf = boxes => boxes.reduce((s,b)=>s+b.conf,0) / boxes.length;
+const topCat = boxes => {
+  const c = countBy(boxes); let t = CATS[0];
+  CATS.forEach(k => { if (c[k] > c[t]) t = k; });
+  return CAT[t].label;
+};
+const pct = v => Math.round(v*100) + '%';
+function confLevel(c){
+  return c >= 0.8 ? [t('common.conf.high'),'badge-green']
+       : c >= 0.6 ? [t('common.conf.mid'),'badge-blue']
+       :             [t('common.conf.low'),'badge-yellow'];
+}
+
+/* ================= 假数据：3 组检测结果模板 ================= */
+const VARIANT = [
+  { name:'family_meal.jpg', duration:18.6, boxes:[
+    {cls:'plastic',  cat:'recyclable', conf:.94, x:.08, y:.16, w:.26, h:.32},
+    {cls:'leftover', cat:'kitchen',    conf:.91, x:.50, y:.28, w:.22, h:.28},
+    {cls:'plastic',  cat:'recyclable', conf:.87, x:.34, y:.60, w:.20, h:.24},
+    {cls:'battery',  cat:'harmful',    conf:.58, x:.72, y:.58, w:.14, h:.12},
+  ]},
+  { name:'kitchen_bucket.jpg', duration:21.4, boxes:[
+    {cls:'leftover', cat:'kitchen',    conf:.93, x:.10, y:.20, w:.30, h:.32},
+    {cls:'plastic',  cat:'recyclable', conf:.76, x:.54, y:.38, w:.22, h:.26},
+    {cls:'paper',    cat:'other',      conf:.72, x:.38, y:.12, w:.18, h:.22},
+    {cls:'glass',    cat:'recyclable', conf:.66, x:.68, y:.56, w:.16, h:.20},
+  ]},
+  { name:'recycle_bin.jpg', duration:15.2, boxes:[
+    {cls:'battery',  cat:'harmful',    conf:.89, x:.12, y:.28, w:.20, h:.22},
+    {cls:'leftover', cat:'kitchen',    conf:.81, x:.46, y:.50, w:.28, h:.32},
+    {cls:'plastic',  cat:'recyclable', conf:.55, x:.60, y:.16, w:.18, h:.20},
+  ]},
+];
+
+/* 历史 3 条（对应 3 组不同数据，点击"查看"切换） */
+const HISTORY = [
+  { id:'h_1', time:'2026-08-08 14:32', name:VARIANT[0].name, variant:0 },
+  { id:'h_2', time:'2026-08-08 13:05', name:VARIANT[1].name, variant:1 },
+  { id:'h_3', time:'2026-08-07 20:41', name:VARIANT[2].name, variant:2 },
+];
+
+/* 上传队列结果：按序号轮换模板 + 加少量位置抖动 */
+function makeResult(v){
+  const s = VARIANT[v % VARIANT.length];
+  const boxes = s.boxes.map(b => ({
+    ...b,
+    x: clamp(b.x + (Math.random()-.5)*.04, .04, .84),
+    y: clamp(b.y + (Math.random()-.5)*.04, .04, .80),
+  }));
+  return { name:s.name, duration:+(s.duration + (Math.random()-.5)*1.6).toFixed(1), boxes };
+}
+function lookupResult(id){
+  if (id.startsWith('h_')) {                       // 历史：稳定数据
+    const h = HISTORY.find(x => x.id === id);
+    const s = VARIANT[h.variant];
+    return { name:s.name, duration:s.duration, boxes:s.boxes.map(b => ({...b})) };
+  }
+  const idx = Number(id.split('_').pop()) || 0;    // 上传队列：按序号轮换
+  return makeResult(idx);
+}
+
+/* ================= API 封装（假数据，注明后端路径） ================= */
+const API = {
+  // 上传文件 → 返回队列行；TODO 替换为 POST /api/upload/batch
+  upload(files){
+    const rows = files.map((f,i) => ({
+      id: 'u_' + Date.now() + '_' + i,
+      name: f.name,
+      size: formatSize(f.size),
+    }));
+    return Promise.resolve(rows);
+  },
+  // 拉取识别结果；TODO 替换为 GET /api/upload/result/{id}
+  getResult(id){ return Promise.resolve(lookupResult(id)); },
+  // 拉取历史列表；TODO 替换为 GET /api/history
+  getHistory(){ return Promise.resolve(HISTORY); },
+  // 导出 CSV；TODO 替换为 GET /api/history/export?fmt=csv
+  exportCsv(rows){ downloadCsv(rows); },
+};
+
+/* ================= 全局状态 ================= */
+const state = {
+  queue: [],       // 当前批队列
+  batchDone: 0,    // 已处理数量(含失败)
+  session: {       // 会话累计（跨批次累加）
+    targets:0, confSum:0, confCount:0,
+    catAcc:{recyclable:0, kitchen:0, harmful:0, other:0},
+    durations:[],
+  },
+  current: null,   // 当前展示到 B/C 的结果
+  tab: 'anno',
+  kw: '',
+  busy: false,
+};
+
+/* ================= 状态徽章 / 按钮 ================= */
+const STATUS_META = {
+  queued:      ['common.status.queued','badge-gray'],
+  recognizing: ['common.status.recognizing','badge-blue'],
+  done:        ['common.status.done','badge-green'],
+  failed:      ['common.status.failed','badge-red'],
+};
+const badgeFor = st => {
+  const [k,c] = STATUS_META[st];
+  return `<span class="badge ${c}">${t(k)}</span>`;
+};
+function setButtons(){
+  $('#btnStart').disabled = state.busy || !state.queue.some(f => f.status === 'queued');
+  $('#btnClear').disabled = state.busy || state.queue.length === 0;
+}
+
+/* ================= 上传 & 批量识别 ================= */
+function handleFiles(list){
+  if (state.busy) { toast(t('upload.toast.busy')); return; }
+  let files = Array.from(list || [])
+    .filter(f => /image\/(png|jpe?g)/i.test(f.type) || /\.(png|jpe?g|jpg)$/i.test(f.name));
+  if (!files.length) { toast(t('upload.toast.type')); return; }
+  if (files.length > MAX_BATCH) {
+    toast(t('upload.toast.max'));
+    files = files.slice(0, MAX_BATCH);
+  }
+  API.upload(files).then(rows => {
+    state.queue = rows.map(r => ({ ...r, status:'queued', progress:0, elapsed:0, result:null }));
+    state.batchDone = 0;
+    state.current = null;                 // 新批 → 清空当前预览
+    $('#queue').hidden = false;
+    renderAll();
+  });
+}
+
+async function startBatch(){
+  if (state.busy) return;
+  const pending = state.queue.filter(f => f.status === 'queued');
+  if (!pending.length) return;
+  state.busy = true; setButtons();
+  for (const f of pending) await processOne(f);   // 逐条识别
+  state.busy = false; setButtons();
+}
+
+function processOne(f){
+  return new Promise(resolve => {
+    f.status = 'recognizing'; f.progress = 0; f.elapsed = 0;
+    renderQueue(); setButtons();
+    const t0 = performance.now();
+    const tick = setInterval(() => {
+      const el = (performance.now() - t0) / 1000;
+      f.elapsed = el;
+      f.progress = Math.min(100, el / (RECOG_MS/1000) * 100);
+      tickQueueItem(f);                    // 局部更新进度条/耗时，避免整表重建
+      if (el >= RECOG_MS/1000) {
+        clearInterval(tick);
+        /* 演示红状态：批内第4个文件固定失败（接后端后删除此分支） */
+        if (state.queue.indexOf(f) === FAIL_AT && state.queue.length > FAIL_AT) {
+          f.status = 'failed'; f.progress = 100; f.elapsed = 1.2;
+          state.batchDone++;
+          renderQueue(); renderOverview(); renderSession(); setButtons();
+          resolve(); return;
+        }
+        f.status = 'done';
+        API.getResult(f.id).then(res => {  // 模拟拉取识别结果
+          f.result = res; f.elapsed = res.duration/1000; f.progress = 100;
+          const c = countBy(res.boxes);
+          CATS.forEach(k => state.session.catAcc[k] += c[k]);   // F 累加
+          state.session.targets += res.boxes.length;            // E 累计
+          state.session.confSum += avgConf(res.boxes);
+          state.session.confCount++;
+          state.session.durations.push(res.duration);           // G 追加点
+          state.batchDone++;
+          state.current = res;                                  // 联动 B/C/E/F/G
+          renderAll();
+          resolve();
+        });
+      }
+    }, 60);
+  });
+}
+
+/* ================= 渲染：A 队列 ================= */
+function renderQueue(){
+  $('#queueList').innerHTML = state.queue.map(f => `
+    <div class="queue-item" data-id="${f.id}">
+      <div class="thumb">${esc(f.name.charAt(0)).toUpperCase()}</div>
+      <div class="qi-info">
+        <div class="qi-name">${esc(f.name)}</div>
+        <div class="qi-meta">
+          <span>${f.size}</span>
+          ${badgeFor(f.status)}
+          <span class="qi-time">${f.elapsed.toFixed(1)}s</span>
+        </div>
+      </div>
+      <div class="qi-bar">
+        <div class="progress-bar ${f.status==='recognizing'?'active':f.status==='done'?'done':f.status==='failed'?'failed':''}">
+          <div class="bar" style="width:${f.progress}%"></div>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function tickQueueItem(f){
+  const row = document.querySelector(`.queue-item[data-id="${f.id}"]`);
+  if (!row) return;
+  row.querySelector('.bar').style.width = f.progress + '%';
+  row.querySelector('.qi-time').textContent = f.elapsed.toFixed(1) + 's';
+}
+
+/* ================= 渲染：B 对比卡 ================= */
+function renderB(){ drawCompare(); }
+function drawCompare(){
+  const mode = state.tab;
+  const anno = $('#cvAnno'), raw = $('#cvRaw');
+  const showA = mode === 'anno' || mode === 'split';
+  const showR = mode === 'raw'  || mode === 'split';
+  anno.style.display = showA ? '' : 'none';
+  raw.style.display  = showR ? '' : 'none';
+  if (mode === 'split') { anno.style.width='50%'; anno.style.left='0';   raw.style.width='50%'; raw.style.left='50%'; }
+  else                 { anno.style.width='100%'; anno.style.left='0';   raw.style.width='100%'; raw.style.left='0'; }
+  $('#frameDivider').hidden = mode !== 'split';
+  const sub = $('#frameSub');
+  sub.hidden = !state.current;
+  if (state.current) {
+    sub.textContent = t('upload.frameSub', { n: state.current.boxes.length, ms: state.current.duration.toFixed(1) });
+  }
+  drawFrame(anno, showA ? state.current : null);
+  drawFrame(raw, null);
+}
+function drawFrame(canvas, result){
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W = rect.width, H = rect.height;
+  // 黑色画面基底
+  const g = ctx.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,'#0d0d11'); g.addColorStop(1,'#030304');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  // 淡网格模拟图像纹理
+  ctx.strokeStyle = 'rgba(255,255,255,.03)'; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += W/16) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += H/9)  { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  if (result && result.boxes && result.boxes.length) {
+    drawBoxes(ctx, result.boxes, W, H);
+  } else if (!result) {
+    ctx.fillStyle = 'rgba(245,245,247,.35)';
+    ctx.font = '12px -apple-system,"PingFang SC",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(t('upload.frameEmpty'), W/2, H/2);
+  }
+}
+function drawBoxes(ctx, boxes, W, H){
+  ctx.font = '600 11px system-ui,-apple-system,"Segoe UI",sans-serif';
+  ctx.textBaseline = 'middle';
+  boxes.forEach(b => {
+    const x = b.x*W, y = b.y*H, w = b.w*W, h = b.h*H;
+    const color = CAT[b.cat].color;
+    // 2px 检测框
+    ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    // 标签贴在框左上外侧
+    const label = `${b.cls} ${b.conf.toFixed(2)}`;
+    const tw = ctx.measureText(label).width;
+    const lh = 15, pad = 5;
+    let ly = y - lh - 1;
+    if (ly < 1) ly = y + 1;          // 顶部放不下则放进框内
+    rr(ctx, x, ly, tw + pad*2, lh, 4);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x + pad, ly + lh/2 + 0.5);
+  });
+}
+function rr(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y, x+w,y+h, r);
+  ctx.arcTo(x+w,y+h, x,y+h, r);
+  ctx.arcTo(x,y+h, x,y, r);
+  ctx.arcTo(x,y, x+w,y, r);
+  ctx.closePath();
+}
+
+/* ================= 渲染：C 三卡 ================= */
+function renderC(){
+  drawDonut(); renderDonutLegend(); renderDetail(); renderOverview();
+}
+function drawDonut(){
+  const cv = $('#donut');
+  const rect = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,rect.width,rect.height);
+  const total = state.current ? state.current.boxes.length : 0;
+  const counts = total ? countBy(state.current.boxes) : null;
+  const cx = rect.width/2, cy = rect.height/2, r = rect.width/2 - 11, lw = 13;
+  if (!total || !counts) {
+    ctx.strokeStyle = '#1E1E23'; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+  } else {
+    let a0 = -Math.PI/2;
+    CATS.forEach(k => {
+      const frac = counts[k] / total;
+      if (frac <= 0) return;
+      const a1 = a0 + frac * Math.PI * 2;
+      ctx.strokeStyle = CAT[k].color; ctx.lineWidth = lw; ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.arc(cx,cy,r, a0+0.035, a1-0.035); ctx.stroke();
+      a0 = a1;
+    });
+  }
+  $('#donutTotal').textContent = total || '—';
+}
+function renderDonutLegend(){
+  const total = state.current ? state.current.boxes.length : 0;
+  const counts = total ? countBy(state.current.boxes) : null;
+  $('#donutLegend').innerHTML = CATS.map(k => {
+    const n = counts ? counts[k] : 0;
+    const showPct = total && n;
+    return `<div class="dl-row">
+      <span class="dl-dot" style="background:${CAT[k].color}"></span>
+      <span class="dl-name">${CAT[k].label}</span>
+      <span class="dl-num">${n}</span>
+      <span class="dl-pct">${showPct ? Math.round(n/total*100)+'%' : '—'}</span>
+    </div>`;
+  }).join('');
+}
+const emptyRow = n => `<tr class="empty"><td colspan="${n}">${t('common.empty')}</td></tr>`;
+function renderDetail(){
+  const body = $('#detailBody');
+  const cur = state.current;
+  $('#detailSub').textContent = cur ? cur.name : '';
+  if (!cur || !cur.boxes.length) { body.innerHTML = emptyRow(5); return; }
+  const rows = [...cur.boxes].sort((a,b) => b.conf - a.conf);
+  body.innerHTML = rows.map((b,i) => {
+    const [lv, cls] = confLevel(b.conf);
+    return `<tr>
+      <td>${i+1}</td>
+      <td>${CAT[b.cat].label}</td>
+      <td class="mono">${b.conf.toFixed(2)}</td>
+      <td class="mono">${pct(b.x)}/${pct(b.y)}/${pct(b.w)}/${pct(b.h)}</td>
+      <td><span class="badge ${cls}">${lv}</span></td>
+    </tr>`;
+  }).join('');
+}
+function renderOverview(){
+  const body = $('#overviewBody');
+  const q = state.queue;
+  if (!q.length) { body.innerHTML = emptyRow(5); return; }
+  body.innerHTML = q.map(f => {
+    if (f.status === 'failed')
+      return `<tr><td>${esc(f.name)}</td><td class="mono">—</td><td class="mono">—</td><td class="mono">${f.elapsed.toFixed(1)}s</td><td><span class="badge badge-red">${t('common.status.failed')}</span></td></tr>`;
+    if (f.status !== 'done')
+      return `<tr><td>${esc(f.name)}</td><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td>${badgeFor(f.status)}</td></tr>`;
+    const r = f.result;
+    return `<tr><td>${esc(f.name)}</td><td class="mono">${r.boxes.length}</td><td class="mono">${avgConf(r.boxes).toFixed(2)}</td><td class="mono">${r.duration.toFixed(1)}ms</td><td><span class="badge badge-green">${t('common.status.done')}</span></td></tr>`;
+  }).join('');
+}
+
+/* ================= 渲染：D 历史 ================= */
+function renderHistory(){
+  const kw = state.kw;
+  const rows = HISTORY.filter(h => !kw || h.name.toLowerCase().includes(kw));
+  $('#historyBody').innerHTML = rows.map(h => {
+    const s = VARIANT[h.variant];
+    return `<tr>
+      <td class="mono">${h.time}</td>
+      <td>${esc(h.name)}</td>
+      <td class="mono">${s.boxes.length}</td>
+      <td>${topCat(s.boxes)}</td>
+      <td><button class="btn-text" data-view="${h.id}">${t('upload.view')}</button></td>
+    </tr>`;
+  }).join('') || emptyRow(5);
+}
+function viewHistory(id){
+  API.getResult(id).then(res => {   // 回填 B/C 区，模拟 3 组不同数据切换
+    state.current = res;
+    renderB(); renderC();
+  });
+}
+
+/* ================= 渲染：E 本次会话 ================= */
+function renderSession(){
+  const n = state.queue.length;
+  const done = state.queue.filter(f => f.status === 'done');
+  const targets = done.reduce((s,f) => s + f.result.boxes.length, 0);
+  const conf = done.length ? done.reduce((s,f) => s + avgConf(f.result.boxes), 0)/done.length : 0;
+  $('#kpiFiles').textContent   = n ? n : '—';
+  $('#kpiTargets').textContent = n ? targets : '—';
+  $('#kpiConf').textContent    = done.length ? conf.toFixed(2) : '—';
+  $('#bpCount').textContent    = t('upload.bpCount', { done: state.batchDone, n });
+  $('#bpBar').style.width      = n ? (state.batchDone/n*100)+'%' : '0%';
+}
+
+/* ================= 渲染：F 类别累计 ================= */
+function renderF(){
+  const acc = state.session.catAcc;
+  const max = Math.max(1, ...CATS.map(k => acc[k]));
+  $('#catList').innerHTML = CATS.map(k => `
+    <div class="cat-row">
+      <div class="cat-hd">
+        <span class="name"><span class="cat-dot" style="background:${CAT[k].color}"></span>${CAT[k].label}</span>
+        <span class="val">${acc[k]}</span>
+      </div>
+      <div class="bar-h"><i style="width:${Math.round(acc[k]/max*100)}%;background:${CAT[k].color}"></i></div>
+    </div>`).join('');
+}
+
+/* ================= 渲染：G 识别耗时 sparkline ================= */
+function renderG(){
+  const d = state.session.durations;
+  $('#sparkNum').textContent = d.length ? d[d.length-1].toFixed(1) + 'ms' : '—';
+  drawSpark();
+}
+function drawSpark(){
+  const cv = $('#spark');
+  const rect = cv.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,rect.width,rect.height);
+  const pts = state.session.durations.slice(-24);
+  if (!pts.length) return;
+  const W = rect.width, H = rect.height, pad = 6;
+  const min = Math.min(...pts), max = Math.max(...pts), span = (max-min) || 1;
+  const X = i => W * (i / (pts.length - 1 || 1));
+  const Y = v => pad + (H - pad*2) * (1 - (v - min)/span);
+  // 面积渐变
+  ctx.beginPath();
+  ctx.moveTo(X(0), H-1);
+  pts.forEach((v,i) => ctx.lineTo(X(i), Y(v)));
+  ctx.lineTo(X(pts.length-1), H-1);
+  ctx.closePath();
+  const gr = ctx.createLinearGradient(0,0,0,H);
+  gr.addColorStop(0,'rgba(76,141,255,.22)'); gr.addColorStop(1,'rgba(76,141,255,0)');
+  ctx.fillStyle = gr; ctx.fill();
+  // 蓝色折线（二次平滑）
+  ctx.beginPath();
+  ctx.moveTo(X(0), Y(pts[0]));
+  for (let i = 1; i < pts.length-1; i++) {
+    const xc = (X(i)+X(i+1))/2, yc = (Y(i)+Y(i+1))/2;
+    ctx.quadraticCurveTo(X(i), Y(i), xc, yc);
+  }
+  ctx.lineTo(X(pts.length-1), Y(pts[pts.length-1]));
+  ctx.strokeStyle = '#4C8DFF'; ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+  // 末端圆点
+  ctx.beginPath(); ctx.arc(X(pts.length-1), Y(pts[pts.length-1]), 2.5, 0, Math.PI*2);
+  ctx.fillStyle = '#4C8DFF'; ctx.fill();
+}
+
+/* ================= CSV 导出 ================= */
+function downloadCsv(rows){
+  const head = t('upload.csvHead') + '\n';
+  const csv = head + rows.map(r => [r.time, r.name, r.targets, r.top].join(',')).join('\n');
+  const blob = new Blob(['﻿' + csv], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = t('upload.csvName');
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ================= 总渲染入口 ================= */
+function renderAll(){
+  renderQueue(); renderB(); renderC(); renderSession(); renderF(); renderG(); setButtons();
+}
+
+/* ================= 事件绑定 ================= */
+const dropZone = $('#dropZone'), fileInput = $('#fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+['dragover','dragenter'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag'); }));
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); handleFiles(e.dataTransfer.files); });
+
+$$('.tab').forEach(t => t.addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.toggle('active', x === t));
+  state.tab = t.dataset.tab;
+  renderB();
+}));
+
+$('#btnStart').addEventListener('click', startBatch);
+$('#btnClear').addEventListener('click', () => {
+  if (state.busy) return;
+  state.queue = []; state.batchDone = 0; state.current = null;
+  $('#queue').hidden = true;
+  renderAll();                       // F/G 会话累计保留，仅清当前批
+});
+
+$('#searchInput').addEventListener('input', e => { state.kw = e.target.value.trim().toLowerCase(); renderHistory(); });
+$('#dateSel').addEventListener('change', renderHistory);   // 假数据时间接近，筛选仅作占位
+$('#btnExport').addEventListener('click', () => {
+  const rows = HISTORY
+    .filter(h => !state.kw || h.name.toLowerCase().includes(state.kw))
+    .map(h => ({ time:h.time, name:h.name, targets:VARIANT[h.variant].boxes.length, top:topCat(VARIANT[h.variant].boxes) }));
+  API.exportCsv(rows);
+});
+$('#historyBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-view]');
+  if (b) viewHistory(b.dataset.view);
+});
+
+/* 画布随窗口缩放重绘 */
+let rsTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(rsTimer);
+  rsTimer = setTimeout(() => { renderB(); drawDonut(); drawSpark(); }, 120);
+});
+
+/* ================= 初始化 ================= */
+API.getHistory().then(renderHistory);
+renderQueue(); renderB(); renderC(); renderSession(); renderF(); renderG(); setButtons();
+
+/* ================= 语言切换：重刷缓存文本 + 全量重渲染 ================= */
+function refreshLang(){
+  Object.keys(CAT).forEach(k => { CAT[k].label = t('common.cat.' + k); });   // 刷新模块缓存类别名
+  I18N.applyStatic();
+  renderQueue(); renderB(); renderC(); renderSession(); renderF(); renderG();
+  renderHistory(); setButtons();
+}
+document.addEventListener('wv:lang', refreshLang);
+</script>
+</body>
+</html>

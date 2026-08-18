@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<!--
+  ================================================================
+  系统设置页 设置.html ｜ 垃圾分类识别系统（演示版 · 全部假数据）
+  单文件交付：内联 CSS + JS，所有表单控件原生手写深色样式，无外部依赖。
+  打开方式：浏览器直接打开本文件即可。
+
+  ─────────────────────────────────────────────
+  【组件清单】(为后续 React 复现)
+  1  Sidebar      左侧 88px 图标导航（当前页 ⚙️ 橙底高亮）
+  2  Topbar       顶栏（系统名 + 页面名 / 月亮 / 铃铛红点 / 橙头像·点击锚定 P0 呼吸高亮）
+  3  ProfileCard  P0 个人资料（64px 渐变头像+相机 / 昵称编辑 / 角色徽章行 / 4 个 mini KPI）
+  4  SecurityCard P1 账户安全（改密 modal / 邮箱·手机绑定 / 两步验证 / 登录设备·下线淡出）
+  5  LoginLogCard P2 登录历史（5 行 + 查看全部占位）
+  6  ParamsCard   A 识别参数（统一阈值 switch ↔ 双 slider 200ms 下滑展开 / 分辨率 select）
+  7  RealtimeCard B 实时识别 ⚡（FPS slider / 写库节流 / 自动开始 / 单会话上限说明）
+  8  UploadCard   C 上传识别 ⬆（单批上限 / 自动压缩 / 保存原图）
+  9  HistCard     D 识别历史（双来源行：徽章+大数字+占用进度条+留存 select / 自动归档 / 导出防护只读）
+  10 AlertCard    E 告警通知（有害告警带红点 / 低置信 slider / 桌面通知）
+  11 PrefCard     F 偏好（夜间模式·即时浅色 / 紧凑模式·即时 / 自动刷新 select）
+  12 SysCard      G 系统信息（只读：运行时长/设备/存储占用条）
+  13 ScopeCard    I 生效范围说明（session 黄 / 持久 绿）
+  14 LogCard      J 操作与变更日志（设置橙 / 账户蓝 徽章）
+  15 Modal 系统   改密(强度条+不一致禁用)
+  16 通用          Switch / Slider(气泡实时跟随+轨道填充) / Select / FormRow / Toast / Badge
+  17 身份识别      登录用户(⚡管理员·全部功能) / 游客(👀只读观看)；游客态所有控件/按钮只读
+
+  ─────────────────────────────────────────────
+  【状态清单】(统一挂在 state 对象下)
+  - settings      当前设置值（改一个即时生效，无需保存）
+  - nickname      昵称（编辑即时生效，Enter 保存）
+  - userMode      'operator' 登录用户(全部功能) | 'guest' 游客(只读观看)
+  - profile       { email, registered, lastLogin, stats{recog,batches,exports,activeDays} }
+  - devices[]     登录设备（isCurrent 当前设备）
+  - loginLog[]    登录历史
+  - log[]         操作与变更日志（改密/踢设备/改昵称 后插入）
+  - light/compact 通过 body.light / body.compact 即时生效
+
+  ─────────────────────────────────────────────
+  【API 清单】(window.API，全部假数据模拟，注明将来后端路径)
+  - API.getProfile()          → GET  /api/user/profile
+  - API.updateProfile(data)   → PUT  /api/user/profile
+  - API.changePassword(d)     → POST /api/user/password
+  - API.getDevices()          → GET  /api/user/devices
+  - API.kickDevice(id)        → POST /api/user/devices/{id}/kick
+  - API.getLoginLog()         → GET  /api/user/login-log
+  - API.getSettings()         → GET  /api/settings
+  - API.getSettingsLog()      → GET  /api/settings/log
+  - API.getUserMode()         → GET  /api/auth/mode                    操作员/游客 身份
+  - API.setUserMode(mode)     → POST /api/auth/mode                    切换身份（游客=只读）
+  ================================================================
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="settings.title">垃圾分类识别系统 · 系统设置</title>
+<!-- 主题预置 + 统一外壳样式（body.light 待 DOM 就绪再补，避免闪烁） -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light'){document.documentElement.setAttribute('data-theme','light');var _f=function(){document.body.classList.add('light');};if(document.body)_f();else document.addEventListener('DOMContentLoaded',_f);}}catch(e){}</script>
+<link rel="stylesheet" href="_shell.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0B0B0D; --card:#17171B; --block:#1E1E23;
+    --line:rgba(255,255,255,.06);
+    --tx1:#F5F5F7; --tx2:#B8B8C0; --tx3:#8A8A93;
+    --orange:#E8542F; --green:#3DDC84; --yellow:#F5B841; --red:#FF4D4F; --blue:#4C8DFF;
+  }
+  body { color-scheme:dark; }
+  html,body { background:var(--bg); color:var(--tx1); }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; font-size:13px; -webkit-font-smoothing:antialiased; }
+  body.light {
+    color-scheme:light;
+    --bg:#F4F5F7; --card:#FFFFFF; --block:#ECEFF3;
+    --line:rgba(20,24,32,.08);
+    --tx1:#1A1D24; --tx2:#4A4F5A; --tx3:#8A8F9A;
+  }
+  button { font-family:inherit; color:inherit; }
+  .mono { font-variant-numeric:tabular-nums; }
+
+  /* ── 骨架：侧栏 / 顶栏 / 内容两列布局 均由统一外壳 _shell.css 提供 ── */
+
+  /* ── 卡片 / 通用 ── */
+  .card { background:var(--card); border-radius:14px; padding:16px; }
+  .card-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; }
+  .card-title { font-size:15px; font-weight:700; }
+  .card-sub { font-size:11px; color:var(--tx3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:6px; line-height:1.6; white-space:nowrap; }
+  .badge-gray   { background:rgba(138,138,147,.14); color:var(--tx3); }
+  .badge-blue   { background:rgba(76,141,255,.14);  color:var(--blue); }
+  .badge-green  { background:rgba(61,220,132,.14);  color:var(--green); }
+  .badge-red    { background:rgba(255,77,79,.14);   color:var(--red); }
+  .badge-yellow { background:rgba(245,184,65,.14);  color:var(--yellow); }
+  .badge-orange { background:rgba(232,84,47,.16);  color:var(--orange); }
+  .badge-realtime { background:rgba(232,84,47,.14); color:var(--orange); }
+  .badge-upload   { background:rgba(76,141,255,.14); color:var(--blue); }
+  .btn { border:none; cursor:pointer; border-radius:10px; font-size:12px; padding:8px 16px; transition:background .15s,color .15s; }
+  .btn.sm { padding:6px 12px; font-size:12px; }
+  .btn-ghost { background:transparent; border:1px solid rgba(255,255,255,.14); color:var(--tx2); }
+  .btn-ghost:hover { background:var(--block); color:var(--tx1); }
+  .btn-ghost:disabled { opacity:.45; cursor:not-allowed; }
+  .btn-primary { background:var(--orange); color:#fff; font-weight:600; }
+  .btn-primary:hover { background:#f2603a; }
+  .btn-primary:disabled { opacity:.5; cursor:not-allowed; }
+  .btn-text { background:none; border:none; color:var(--blue); cursor:pointer; font-size:12px; padding:2px 4px; }
+  .btn-text:hover { text-decoration:underline; }
+  .btn-text.red { color:var(--red); }
+
+  /* ── 小节标题 ── */
+  .sec { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tx3); margin:22px 0 10px; }
+  .sec:first-child { margin-top:0; }
+  .sec-bar { width:2px; height:12px; border-radius:2px; background:var(--orange); }
+
+  /* ── 表单行 ── */
+  .frow { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:56px; padding:7px 0; border-bottom:1px solid var(--line); }
+  .frow:last-child { border-bottom:none; }
+  .frow-info { min-width:0; }
+  .frow-label { font-size:14px; color:var(--tx1); }
+  .frow-desc { font-size:12px; color:var(--tx3); margin-top:2px; }
+  .frow-ctl { flex-shrink:0; display:flex; align-items:center; gap:10px; }
+  .frow-note { font-size:12px; color:var(--tx3); padding:10px 0 2px; }
+  .frow.readonly .frow-label, .frow.readonly .ro-txt { color:var(--tx3); }
+  body.compact .frow { min-height:44px; padding:5px 0; }
+  body.compact .card { padding:12px 14px; }
+  body.compact .sec { margin-top:16px; }
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:1000px){ .duo{ grid-template-columns:1fr; } }
+
+  /* ── 控件：switch ── */
+  .switch { position:relative; width:36px; height:21px; border-radius:99px; background:var(--block); cursor:pointer; transition:background .2s; flex-shrink:0; display:inline-block; }
+  .switch::after { content:''; position:absolute; top:2.5px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .switch.on { background:var(--orange); }
+  .switch.on::after { transform:translateX(15px); }
+
+  /* ── 控件：slider ── */
+  .slider-wrap { position:relative; padding-top:16px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:210px; height:6px; border-radius:99px; background:var(--block); outline:none; display:block; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--orange); border:2px solid #fff; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+  input[type=range].up::-webkit-slider-thumb { background:var(--blue); }
+  input[type=range].warn::-webkit-slider-thumb { background:var(--yellow); }
+  input[type=range]::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:var(--orange); border:2px solid #fff; cursor:pointer; }
+  input[type=range].up::-moz-range-thumb { background:var(--blue); }
+  input[type=range].warn::-moz-range-thumb { background:var(--yellow); }
+  .slider-bubble {
+    position:absolute; top:0; left:50%; transform:translateX(-50%);
+    background:var(--block); color:var(--tx1); font-size:11px; font-weight:600;
+    padding:2px 8px; border-radius:99px; font-variant-numeric:tabular-nums; pointer-events:none;
+  }
+  .slider-bubble.up { color:var(--blue); }
+  .slider-bubble.warn { color:var(--yellow); }
+
+  /* ── 控件：select / text ── */
+  .sel-wrap { position:relative; display:inline-flex; }
+  select.sel { -webkit-appearance:none; appearance:none; background:var(--block); border:1px solid var(--line); color:var(--tx1); border-radius:8px; font-size:12px; padding:6px 28px 6px 12px; outline:none; cursor:pointer; }
+  select.sel option { background:var(--card); color:var(--tx1); }
+  .sel-arrow { position:absolute; right:10px; top:50%; transform:translateY(-50%); font-size:10px; color:var(--tx3); pointer-events:none; }
+  .txt { background:var(--block); border:1px solid var(--line); color:var(--tx1); border-radius:10px; padding:9px 12px; font-size:13px; outline:none; width:230px; }
+  .txt:focus { border-color:var(--orange); }
+
+  /* ── 展开动画 (grid-rows) ── */
+  .expand { display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s ease; }
+  .expand.open { grid-template-rows:1fr; }
+  .expand-in { overflow:hidden; min-height:0; }
+
+  /* ── P0 个人资料 ── */
+  .profile-wrap { display:flex; gap:24px; align-items:center; }
+  .profile-left { display:flex; gap:16px; align-items:center; min-width:0; flex:1; }
+  .avatar64 { position:relative; width:64px; height:64px; border-radius:50%; flex-shrink:0; background:linear-gradient(135deg,var(--orange),#f07854); color:#fff; display:grid; place-items:center; font-size:26px; font-weight:700; }
+  .avatar64 .cam {
+    position:absolute; right:-2px; bottom:-2px; width:22px; height:22px; border-radius:50%;
+    background:var(--card); border:1px solid var(--line); display:grid; place-items:center; font-size:11px; cursor:pointer;
+  }
+  .nick-row { display:flex; align-items:center; gap:8px; }
+  .nick { font-size:18px; font-weight:700; }
+  .nick-input { font-size:16px; font-weight:700; background:var(--block); border:1px solid var(--orange); color:var(--tx1); border-radius:8px; padding:3px 8px; outline:none; }
+  .role-row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .role { font-size:11px; padding:2px 9px; border-radius:6px; }
+  .role-admin { background:rgba(232,84,47,.16); color:var(--orange); }
+  .role-viewer { background:rgba(138,138,147,.14); color:var(--tx3); }
+  .role:not(.cur) { opacity:.4; cursor:default; }
+  .identity { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .identity-btn { display:flex; align-items:center; gap:9px; background:var(--block); border:1px solid transparent; border-radius:10px; padding:7px 12px; cursor:pointer; text-align:left; transition:border-color .15s, background .15s; }
+  .identity-btn .id-ico { font-size:15px; }
+  .identity-btn .id-name { display:block; font-size:13px; color:var(--tx1); }
+  .identity-btn .id-desc { display:block; font-size:10px; color:var(--tx3); margin-top:1px; }
+  .identity-btn.active { border-color:var(--orange); background:rgba(232,84,47,.1); }
+  .identity-btn.guest.active { border-color:var(--tx3); background:var(--block); }
+  .identity-btn:hover { border-color:var(--tx3); }
+  .guest-av { background:#6B7280 !important; }
+  body.guest select.sel,
+  body.guest input[type=range],
+  body.guest .switch,
+  body.guest .frow-ctl .btn,
+  body.guest .btn-primary,
+  body.guest .btn-ghost:not(.identity-btn),
+  body.guest .btn-text,
+  body.guest .avatar64 .cam { opacity:.45; pointer-events:none; }
+  .profile-meta { font-size:12px; color:var(--tx3); margin-top:9px; }
+  .profile-kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; flex-shrink:0; }
+  .mini-kpi { background:var(--block); border-radius:12px; padding:12px 14px; text-align:center; min-width:92px; }
+  .mini-kpi b { display:block; font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .mini-kpi span { display:block; font-size:12px; color:var(--tx3); margin-top:2px; }
+  @media (max-width:1000px){ .profile-wrap{ flex-direction:column; align-items:stretch; } .profile-kpis{ grid-template-columns:repeat(4,1fr); } }
+  @media (max-width:700px){ .profile-kpis{ grid-template-columns:repeat(2,1fr); } }
+  @keyframes breathe { 0%,100%{box-shadow:0 0 0 0 rgba(232,84,47,0);} 50%{box-shadow:0 0 0 3px rgba(232,84,47,.55);} }
+  .breathe { animation:breathe 1.1s ease 2; }
+
+  /* ── P1 设备 ── */
+  .dev-block { margin-top:8px; }
+  .dev-title { font-size:12px; color:var(--tx3); margin-bottom:4px; }
+  .dev-row { display:flex; align-items:center; gap:12px; padding:9px 8px; border-radius:8px; border-bottom:1px solid var(--line); transition:opacity .3s, transform .3s; }
+  .dev-row:hover { background:var(--block); }
+  .dev-row.leaving { opacity:0; transform:translateX(14px); }
+  .dev-info { flex:1; min-width:0; }
+  .dev-name { font-size:13px; color:var(--tx1); }
+  .dev-os { font-size:11px; color:var(--tx3); margin-top:2px; }
+  .dev-active { font-size:12px; color:var(--tx3); font-variant-numeric:tabular-nums; }
+
+  /* ── P2 登录历史 ── */
+  .log-row { display:flex; align-items:center; gap:14px; padding:8px 4px; border-bottom:1px solid var(--line); font-size:12px; }
+  .log-row:last-child { border-bottom:none; }
+  .log-row .mono { color:var(--tx1); width:110px; }
+  .log-row .ip { color:var(--tx3); }
+  .log-row > span:nth-child(2) { color:var(--tx2); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ── D 历史行 ── */
+  .hist-row { display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line); }
+  .hist-num { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; min-width:56px; text-align:right; }
+  .hist-bar { flex:1; height:7px; border-radius:99px; background:var(--block); overflow:hidden; }
+  .hist-bar i { display:block; height:100%; border-radius:99px; }
+  .hist-lab { font-size:11px; color:var(--tx3); }
+  .red-dot-d { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--red); box-shadow:0 0 6px rgba(255,77,79,.8); margin-right:6px; }
+
+  /* ── I 生效范围 ── */
+  .scope-row { display:flex; align-items:flex-start; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .scope-row:last-child { border-bottom:none; }
+  .scope-txt { font-size:12px; color:var(--tx2); line-height:1.6; }
+
+  /* ── J 日志 ── */
+  .log-item { display:flex; align-items:center; gap:9px; padding:7px 6px; border-radius:8px; font-size:12px; border-bottom:1px solid rgba(255,255,255,.04); }
+  .log-item:hover { background:var(--block); }
+  .log-item .mono { color:var(--tx3); width:44px; }
+  .log-txt { color:var(--tx2); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  body.light .log-item { border-bottom-color:rgba(0,0,0,.05); }
+
+  /* ── Modal ── */
+  .modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .2s; z-index:90; }
+  .modal-mask.open { opacity:1; pointer-events:auto; }
+  .modal {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-46%) scale(.97);
+    opacity:0; pointer-events:none; z-index:100; transition:opacity .2s, transform .2s;
+    background:var(--card); border-radius:14px; padding:20px; width:400px; max-width:calc(100vw - 32px);
+    box-shadow:0 24px 60px rgba(0,0,0,.5);
+  }
+  .modal.open { opacity:1; transform:translate(-50%,-50%) scale(1); pointer-events:auto; }
+  .modal-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+  .modal-title { font-size:16px; font-weight:700; }
+  .modal-x { background:none; border:none; color:var(--tx3); font-size:16px; cursor:pointer; padding:2px 6px; border-radius:8px; }
+  .modal-x:hover { background:var(--block); color:var(--tx1); }
+  .modal .frow { border-bottom:none; }
+  .modal-msg { font-size:13px; color:var(--tx2); line-height:1.7; margin:4px 0 16px; }
+  .modal-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+  .pw-bar { display:flex; gap:4px; flex:1; }
+  .pw-bar .seg { flex:1; height:5px; border-radius:99px; background:var(--block); transition:background .2s; }
+  .pw-strength-row { display:flex; align-items:center; gap:10px; margin:6px 0 2px; }
+  .pw-strength { font-size:11px; color:var(--tx3); min-width:20px; }
+  .pw-tip { font-size:11px; color:var(--red); margin-top:2px; }
+
+  /* ── Toast ── */
+  .toast {
+    position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:200;
+    background:var(--card); border:1px solid var(--line); color:var(--tx1);
+    padding:10px 16px; border-radius:10px; font-size:12px;
+    box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+
+  body.light .btn-ghost { border-color:rgba(0,0,0,.14); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 统一外壳：侧边栏 + 顶栏由 _shell.js 注入 -->
+  <aside class="sidebar" id="shellSidebar"></aside>
+  <div class="wrap">
+    <header class="topbar" id="shellTopbar"></header>
+
+    <div class="content">
+      <main class="main-col">
+        <!-- ── 个人中心 ── -->
+        <div class="sec"><span class="sec-bar"></span><span data-i18n="settings.secAccount">个人中心</span></div>
+
+        <section class="card" id="cardProfile">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.profileTitle">个人资料</span><span class="card-sub" data-i18n="settings.profileSub">当前登录用户 · 管理员</span></div>
+          <div class="profile-wrap">
+            <div class="profile-left">
+              <div class="avatar64" id="avatarBtn"><span id="avatarLetter">管</span><div class="cam" id="camBtn" title="更换头像" data-i18n-t="settings.avatar">📷</div></div>
+              <div>
+                <div class="nick-row"><span class="nick" id="nickLabel">管理员</span><button class="btn-text" id="btnEditNick" title="编辑昵称" data-i18n-t="settings.editNick"><span data-i18n="settings.editNick">✎ 编辑</span></button></div>
+                <div class="identity" id="identitySel">
+                  <button class="identity-btn op active" data-mode="operator">
+                    <span class="id-ico">⚡</span>
+                    <span><span class="id-name" data-i18n="settings.identity.op">操作员</span><span class="id-desc" data-i18n="settings.identity.opDesc">已登录 · 全部功能</span></span>
+                  </button>
+                  <button class="identity-btn guest" data-mode="guest">
+                    <span class="id-ico">👀</span>
+                    <span><span class="id-name" data-i18n="settings.identity.guest">游客</span><span class="id-desc" data-i18n="settings.identity.guestDesc">未登录 · 只读观看</span></span>
+                  </button>
+                </div>
+                <div class="role-row" id="roleRow"></div>
+                <div class="profile-meta" id="profileMeta">账号 admin@xmeng.ai · 注册 2024-03 · 最近登录 今天 09:12</div>
+              </div>
+            </div>
+            <div class="profile-kpis" id="profileKpis"></div>
+          </div>
+        </section>
+
+        <section class="card" id="cardSecurity">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.accountSec">账户安全</span></div>
+          <div class="frow">
+            <div class="frow-info"><div class="frow-label" data-i18n="settings.secLoginPwd">登录密码</div><div class="frow-desc" data-i18n="settings.secLoginPwdDesc">建议定期更换，至少 8 位</div></div>
+            <div class="frow-ctl"><span class="mono">••••••••••</span><button class="btn btn-ghost sm" id="btnChangePwd" data-i18n="settings.secChange">修改</button></div>
+          </div>
+          <div class="frow">
+            <div class="frow-info"><div class="frow-label" data-i18n="settings.secEmail">邮箱绑定</div><div class="frow-desc" data-i18n="settings.secEmailDesc">用于找回密码与通知</div></div>
+            <div class="frow-ctl"><span class="mono">admin@xmeng.ai</span><span class="badge badge-green" data-i18n="settings.secBound">已绑定</span></div>
+          </div>
+          <div class="frow">
+            <div class="frow-info"><div class="frow-label" data-i18n="settings.secPhone">手机绑定</div><div class="frow-desc" data-i18n="settings.secPhoneDesc">用于双重验证</div></div>
+            <div class="frow-ctl"><span class="badge badge-yellow" data-i18n="settings.secUnbound">未绑定</span><button class="btn btn-ghost sm" id="btnBindPhone" data-i18n="settings.secBind">绑定</button></div>
+          </div>
+          <div class="frow">
+            <div class="frow-info"><div class="frow-label" data-i18n="settings.secTwoFactor">两步验证</div><div class="frow-desc" data-i18n="settings.secTwoFactorDesc">登录时需输入动态验证码</div></div>
+            <div class="frow-ctl"><span class="switch" data-ui="twoFactor"></span></div>
+          </div>
+          <div class="dev-block">
+            <div class="dev-title" data-i18n="settings.secDevices">登录设备</div>
+            <div id="devList"></div>
+          </div>
+        </section>
+
+        <section class="card" id="cardLoginLog">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.loginLog">登录历史</span><button class="btn-text" id="btnLoginAll" data-i18n="settings.loginAll">查看全部</button></div>
+          <div id="loginLogList"></div>
+        </section>
+
+        <!-- ── 识别配置 ── -->
+        <div class="sec"><span class="sec-bar"></span><span data-i18n="settings.secConfig">识别配置</span></div>
+
+        <section class="card" id="cardParams">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.params">识别参数</span><span class="card-sub" data-i18n="settings.paramsSub">阈值 · 分辨率</span></div>
+          <div id="cardParamsBody"></div>
+        </section>
+
+        <div class="duo">
+          <section class="card" id="cardRt">
+            <div class="card-hd"><span class="card-title" data-i18n="settings.rt">实时识别</span><span class="badge badge-realtime">⚡ <span data-i18n="common.src.realtime">实时</span></span></div>
+            <div id="cardRtBody"></div>
+          </section>
+          <section class="card" id="cardUp">
+            <div class="card-hd"><span class="card-title" data-i18n="settings.up">上传识别</span><span class="badge badge-upload">⬆ <span data-i18n="common.src.upload">上传识别</span></span></div>
+            <div id="cardUpBody"></div>
+          </section>
+        </div>
+
+        <!-- ── 历史与告警 ── -->
+        <div class="sec"><span class="sec-bar"></span><span data-i18n="settings.secHistory">历史与告警</span></div>
+
+        <section class="card" id="cardHist">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.hist">识别历史</span><span class="card-sub" data-i18n="settings.histSub">双来源独立留存</span></div>
+          <div id="cardHistBody"></div>
+        </section>
+
+        <section class="card" id="cardAlert">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.alert">告警通知</span></div>
+          <div id="cardAlertBody"></div>
+        </section>
+
+        <!-- ── 系统偏好 ── -->
+        <div class="sec"><span class="sec-bar"></span><span data-i18n="settings.secPref">系统偏好</span></div>
+
+        <div class="duo">
+          <section class="card" id="cardPref">
+            <div class="card-hd"><span class="card-title" data-i18n="settings.pref">偏好</span><span class="card-sub" data-i18n="settings.prefSub">夜间/紧凑即时生效</span></div>
+            <div id="cardPrefBody"></div>
+          </section>
+          <section class="card" id="cardSys">
+            <div class="card-hd"><span class="card-title" data-i18n="settings.sys">系统信息</span></div>
+            <div id="cardSysBody"></div>
+          </section>
+        </div>
+      </main>
+
+      <!-- 右栏 -->
+      <aside class="right-col">
+        <!-- I 生效范围 -->
+        <section class="card" id="cardScope">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.scopeTitle">生效范围说明</span></div>
+          <div class="scope-row"><span class="badge badge-yellow">session</span><span class="scope-txt" data-i18n="settings.scopeSession">仅在本次登录生效，关闭页面即还原</span></div>
+          <div class="scope-row"><span class="badge badge-green" data-i18n="settings.scopePersistBadge">持久</span><span class="scope-txt" data-i18n="settings.scopePersist">保存到云端，所有设备同步生效</span></div>
+        </section>
+
+        <!-- J 操作与变更日志 -->
+        <section class="card" id="cardLog">
+          <div class="card-hd"><span class="card-title" data-i18n="settings.logTitle">操作与变更日志</span></div>
+          <div id="logList"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 遮罩 -->
+<div class="modal-mask" id="modalMask"></div>
+
+<!-- Modal：修改密码 -->
+<div class="modal" id="pwdModal">
+  <div class="modal-hd"><span class="modal-title" data-i18n="settings.pwModal.title">修改登录密码</span><button class="modal-x" data-close>✕</button></div>
+  <div class="frow">
+    <div class="frow-info"><div class="frow-label" data-i18n="settings.pwModal.old">旧密码</div></div>
+    <div class="frow-ctl"><input type="password" class="txt" id="pwOld" placeholder="输入当前密码" data-i18n-ph="settings.pwModal.oldPh"></div>
+  </div>
+  <div class="frow">
+    <div class="frow-info"><div class="frow-label" data-i18n="settings.pwModal.new">新密码</div></div>
+    <div class="frow-ctl"><input type="password" class="txt" id="pwNew" placeholder="至少 8 位" data-i18n-ph="settings.pwModal.newPh"></div>
+  </div>
+  <div class="pw-strength-row">
+    <div class="pw-bar" id="pwBar"><span class="seg"></span><span class="seg"></span><span class="seg"></span></div>
+    <span class="pw-strength" id="pwStrength"></span>
+  </div>
+  <div class="frow">
+    <div class="frow-info"><div class="frow-label" data-i18n="settings.pwModal.confirm">确认新密码</div></div>
+    <div class="frow-ctl"><input type="password" class="txt" id="pwConfirm" placeholder="再次输入新密码" data-i18n-ph="settings.pwModal.confirmPh"></div>
+  </div>
+  <div class="pw-tip" id="pwTip" hidden data-i18n="settings.pwModal.tip">两次输入不一致</div>
+  <div class="modal-actions"><button class="btn btn-ghost" data-close data-i18n="settings.pwModal.cancel">取消</button><button class="btn btn-primary" id="pwSubmit" disabled data-i18n="settings.pwModal.submit">确认修改</button></div>
+</div>
+
+<script src="_i18n.js"></script>
+<script src="_shell.js"></script>
+<script>
+/* ================= 工具 ================= */
+const t  = I18N.t.bind(I18N);   // 动态文本翻译
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const pad2 = n => String(n).padStart(2,'0');
+const fmt = n => Number(n).toLocaleString('en-US');
+function toast(msg){
+  const t=document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(), 2200);
+}
+
+/* ================= 常量 ================= */
+const SRC = { realtime:{icon:'⚡',color:'#E8542F',cls:'badge-realtime',label:t('common.src.realtime')}, upload:{icon:'⬆',color:'#4C8DFF',cls:'badge-upload',label:t('common.src.upload')} };
+/* 设置项元信息：label / 生效范围 / 是否即时 */
+const SETTING_META = {
+  thresholdUnified:{ label:'统一阈值', scope:'持久', group:'设置' },
+  thresholdValue:  { label:'置信度阈值', scope:'持久', group:'设置' },
+  thresholdRt:     { label:'⚡ 实时阈值', scope:'持久', group:'设置' },
+  thresholdUp:     { label:'⬆ 上传阈值', scope:'持久', group:'设置' },
+  resolution:      { label:'分辨率', scope:'session', group:'设置' },
+  rtFps:           { label:'FPS 上限', scope:'持久', group:'设置' },
+  rtThrottle:      { label:'写库节流', scope:'持久', group:'设置' },
+  rtAutoStart:     { label:'自动开始', scope:'session', group:'设置' },
+  upBatchMax:      { label:'单批上限', scope:'持久', group:'设置' },
+  upAutoCompress:  { label:'>10MB 自动压缩', scope:'持久', group:'设置' },
+  upSaveOriginal:  { label:'保存原图', scope:'持久', group:'设置' },
+  histRtRetention: { label:'⚡ 实时留存', scope:'session', group:'设置' },
+  histUpRetention: { label:'⬆ 上传留存', scope:'session', group:'设置' },
+  histAutoArchive: { label:'自动归档', scope:'持久', group:'设置' },
+  alertHarmful:    { label:'有害命中告警', scope:'持久', group:'设置' },
+  alertLowConf:    { label:'低置信阈值', scope:'持久', group:'设置' },
+  alertDesktop:    { label:'桌面通知', scope:'session', group:'设置' },
+  prefNight:       { label:'夜间模式', scope:'即时', immediate:true, group:'设置' },
+  prefCompact:     { label:'紧凑模式', scope:'即时', immediate:true, group:'设置' },
+  prefRefresh:     { label:'自动刷新间隔', scope:'session', group:'设置' },
+};
+
+const DEFAULT_SETTINGS = {
+  thresholdUnified:true, thresholdValue:0.60, thresholdRt:0.50, thresholdUp:0.25,
+  resolution:'1280×720',
+  rtFps:30, rtThrottle:'≥1s', rtAutoStart:false,
+  upBatchMax:20, upAutoCompress:true, upSaveOriginal:true,
+  histRtRetention:30, histUpRetention:90, histAutoArchive:false,
+  alertHarmful:true, alertLowConf:0.60, alertDesktop:false,
+  prefNight:true, prefCompact:false, prefRefresh:15,
+};
+
+/* ================= 全局状态 ================= */
+const state = {
+  settings:{ ...DEFAULT_SETTINGS },
+  nickname:'管理员', savedNick:'管理员',
+  userMode:'operator',                     // 'operator' 登录用户(全部功能) | 'guest' 游客(只读观看)
+  profile:{ email:'admin@xmeng.ai', registered:'2024-03', lastLogin:'今天 09:12',
+            role:'admin',
+            stats:{ recog:1286, batches:47, exports:12, activeDays:36 } },
+  devices:[
+    { id:1, name:t('settings.device.pc'),  os:'Windows 11 · Chrome 128', active:t('settings.device.current'), isCurrent:true },
+    { id:2, name:t('settings.device.laptop'), os:'Windows 11 · Edge 126', active:t('settings.rel.today')+' 08:15', isCurrent:false },
+    { id:3, name:'iPhone 15', os:'iOS 18 · Safari', active:t('settings.rel.yesterday')+' 21:04', isCurrent:false },
+  ],
+  loginLog:[
+    { time:t('settings.rel.today')+' 09:12', device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:true },
+    { time:t('settings.rel.today')+' 08:57', device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:false },
+    { time:t('settings.rel.yesterday')+' 21:04', device:'iPhone 15 · iOS 18', ip:t('settings.region.zhejiang'), ok:true },
+    { time:t('settings.rel.yesterday')+' 19:30', device:'Chrome · macOS', ip:t('settings.region.shanghai'), ok:true },
+    { time:t('settings.rel.3d'), device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:true },
+  ],
+  log:[
+    { time:'09:12', type:'settings', tKey:'settings.log.threshold', params:{from:'0.60',to:'0.75'} },
+    { time:'08:50', type:'account', tKey:'settings.log.pwd' },
+    { time:t('settings.rel.yesterday')+' 21:05', type:'account', tKey:'settings.log.kick', params:{name:'iPhone 15'} },
+    { time:t('settings.rel.yesterday')+' 19:32', type:'settings', tKey:'settings.log.saveOriginal' },
+    { time:t('settings.rel.3d'), type:'settings', tKey:'settings.log.fps' },
+  ],
+};
+
+/* ================= 与外壳登录态联动（localStorage wv_user） =================
+   登录页写入 → 这里读取身份初始化；操作员/游客切换、昵称修改 → 回写。 */
+function loadShellUser(){
+  try{
+    const u = JSON.parse(localStorage.getItem('wv_user') || 'null');
+    if (u && u.mode){
+      state.userMode = u.mode;
+      if (u.nickname){ state.nickname = u.nickname; state.savedNick = u.nickname; }
+    }
+  }catch(e){}
+}
+function syncShellUser(){
+  try{
+    localStorage.setItem('wv_user', JSON.stringify({
+      mode: state.userMode,
+      nickname: state.userMode === 'guest' ? '游客' : state.nickname,
+      letter: state.userMode === 'guest' ? '客' : '管',
+      account: state.userMode === 'guest' ? '' : 'admin',
+      loginAt: new Date().toISOString(),
+    }));
+  }catch(e){}
+  if (window.Shell && window.Shell.refreshUser) window.Shell.refreshUser();
+}
+/* 主题与外壳同步：进入时按 wv_theme 初始化夜间模式，外壳切换主题时联动 */
+function loadShellTheme(){
+  const t = localStorage.getItem('wv_theme');
+  if (t){
+    state.settings.prefNight = (t === 'dark');
+  }
+}
+
+/* ================= API 封装（假数据，注明后端路径） ================= */
+const API = {
+  getProfile(){ /* TODO GET /api/user/profile */ return Promise.resolve({...state.profile, nickname:state.nickname}); },
+  updateProfile(d){ /* TODO PUT /api/user/profile */ return Promise.resolve(d); },
+  changePassword(d){ /* TODO POST /api/user/password */ return Promise.resolve({ok:true}); },
+  getDevices(){ /* TODO GET /api/user/devices */ return Promise.resolve(state.devices); },
+  kickDevice(id){ /* TODO POST /api/user/devices/{id}/kick */ return Promise.resolve({ok:true}); },
+  getLoginLog(){ /* TODO GET /api/user/login-log */ return Promise.resolve(state.loginLog); },
+  getSettings(){ /* TODO GET /api/settings */ return Promise.resolve(state.settings); },
+  getSettingsLog(){ /* TODO GET /api/settings/log */ return Promise.resolve(state.log); },
+  getUserMode(){ /* TODO GET /api/auth/mode */ return Promise.resolve(state.userMode); },
+  setUserMode(mode){ /* TODO POST /api/auth/mode */ return Promise.resolve({ mode }); },
+};
+
+/* ================= 设置变更核心（改一个即时生效，无需保存） ================= */
+function setSetting(key, val, structural){
+  const meta = SETTING_META[key]; if (!meta) return;
+  state.settings[key] = val;
+  if (meta.immediate) applyImmediate(key, val);   // 即时项立即应用（主题/紧凑）
+  if (structural) renderSettings();               // 结构性变化重渲染（如统一阈值展开）
+}
+function applyImmediate(key, val){
+  if (key==='prefNight')   document.body.classList.toggle('light', !val);
+  if (key==='prefCompact') document.body.classList.toggle('compact', !!val);
+  if (key==='prefNight')   localStorage.setItem('wv_theme', val ? 'dark' : 'light');   // 与外壳主题跨页同步
+}
+
+/* ================= 控件渲染助手 ================= */
+function sw(key, checked){ return `<span class="switch ${checked?'on':''}" data-key="${key}"></span>`; }
+function swUi(ui, checked){ return `<span class="switch ${checked?'on':''}" data-ui="${ui}"></span>`; }
+function slider(key, min, max, step, cls, unit){
+  const v = state.settings[key];
+  const frac = String(step).includes('.');
+  const txt = frac ? Number(v).toFixed(2) : v;
+  const pct = clamp((v-min)/(max-min)*100, 4, 96);
+  return `<div class="slider-wrap">
+    <input type="range" class="slider ${cls||''}" data-key="${key}" data-unit="${unit||''}" min="${min}" max="${max}" step="${step}" value="${v}">
+    <span class="slider-bubble ${cls||''}" style="left:${pct}%">${txt}${unit||''}</span>
+  </div>`;
+}
+function sel(key, options){
+  return `<span class="sel-wrap"><select class="sel" data-key="${key}">${options.map(o=>{
+    const [val,label] = Array.isArray(o)?o:[o,o];
+    const cur = String(state.settings[key])===String(val);
+    return `<option value="${val}" ${cur?'selected':''}>${label}</option>`;
+  }).join('')}</select><span class="sel-arrow">▾</span></span>`;
+}
+
+/* ================= 渲染：A-G ================= */
+function renderParams(){
+  const s = state.settings, unified = s.thresholdUnified;
+  const rtB = `${SRC.realtime.icon} ${SRC.realtime.label}`;
+  const upB = `${SRC.upload.icon} ${SRC.upload.label}`;
+  $('#cardParamsBody').innerHTML = `
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.thresholdUnified')}</div><div class="frow-desc">${t('settings.thresholdUnifiedDesc')}</div></div>
+      <div class="frow-ctl">${sw('thresholdUnified', unified)}<span class="badge badge-green">${t('settings.scopePersistBadge')}</span></div>
+    </div>
+    <div class="expand ${unified?'open':''}">
+      <div class="expand-in">
+        <div class="frow">
+          <div class="frow-info"><div class="frow-label">${t('settings.thresholdValue')}</div><div class="frow-desc">${t('settings.thresholdValueDesc')}</div></div>
+          <div class="frow-ctl">${slider('thresholdValue', 0.10, 0.90, 0.05, '', 0)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="expand ${unified?'':'open'}">
+      <div class="expand-in">
+        <div class="frow">
+          <div class="frow-info"><div class="frow-label"><span class="badge badge-realtime" style="margin-right:6px">${rtB}</span>${t('settings.thresholdRt')}</div></div>
+          <div class="frow-ctl">${slider('thresholdRt', 0.10, 0.90, 0.05, '', 0)}</div>
+        </div>
+        <div class="frow">
+          <div class="frow-info"><div class="frow-label"><span class="badge badge-upload" style="margin-right:6px">${upB}</span>${t('settings.thresholdUp')}</div></div>
+          <div class="frow-ctl">${slider('thresholdUp', 0.10, 0.90, 0.05, 'up', 0)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.resolution')}</div></div>
+      <div class="frow-ctl">${sel('resolution', ['640×480','1280×720','1920×1080'])}<span class="badge badge-yellow">session</span></div>
+    </div>
+    </div>`;
+}
+function renderRealtime(){
+  const s = state.settings;
+  $('#cardRtBody').innerHTML = `
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.rtFps')}</div><div class="frow-desc">${t('settings.rtFpsDesc')}</div></div>
+      <div class="frow-ctl">${slider('rtFps', 1, 60, 1, '', 0)}</div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.rtThrottle')}</div><div class="frow-desc">${t('settings.rtThrottleDesc')}</div></div>
+      <div class="frow-ctl">${sel('rtThrottle', [['≥1s',t('settings.rtThrottleOpt1')],['3s',t('settings.rtThrottleOpt3')],['5s',t('settings.rtThrottleOpt5')]])}<span class="badge badge-green">${t('settings.scopePersistBadge')}</span></div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.rtAutoStart')}</div><div class="frow-desc">${t('settings.rtAutoStartDesc')}</div></div>
+      <div class="frow-ctl">${sw('rtAutoStart', s.rtAutoStart)}<span class="badge badge-yellow">session</span></div>
+    </div>
+    <div class="frow-note">${t('settings.rtNote')}</div>`;
+}
+function renderUpload(){
+  const s = state.settings;
+  $('#cardUpBody').innerHTML = `
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.upBatchMax')}</div><div class="frow-desc">${t('settings.upBatchMaxDesc')}</div></div>
+      <div class="frow-ctl">${sel('upBatchMax', [['10',t('settings.imagesOpt',{n:10})],['20',t('settings.imagesOpt',{n:20})],['50',t('settings.imagesOpt',{n:50})]])}<span class="badge badge-green">${t('settings.scopePersistBadge')}</span></div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.upAutoCompress')}</div><div class="frow-desc">${t('settings.upAutoCompressDesc')}</div></div>
+      <div class="frow-ctl">${sw('upAutoCompress', s.upAutoCompress)}<span class="badge badge-green">${t('settings.scopePersistBadge')}</span></div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.upSaveOriginal')}</div><div class="frow-desc">${t('settings.upSaveOriginalDesc')}</div></div>
+      <div class="frow-ctl">${sw('upSaveOriginal', s.upSaveOriginal)}<span class="badge badge-green">${t('settings.scopePersistBadge')}</span></div>
+    </div>`;
+}
+function renderHist(){
+  const s = state.settings;
+  const dayOpt = n => t('settings.daysOpt', { n });
+  $('#cardHistBody').innerHTML = `
+    <div class="hist-row">
+      <span class="badge badge-realtime">${SRC.realtime.icon} ${SRC.realtime.label} ${t('settings.histHistory')}</span>
+      <b class="hist-num">1,286</b>
+      <div class="hist-bar"><i style="width:58%;background:#E8542F"></i></div>
+      <span class="hist-lab">${t('settings.histRetention')}</span>${sel('histRtRetention', [['30',dayOpt(30)],['90',dayOpt(90)],['180',dayOpt(180)]])}
+    </div>
+    <div class="hist-row">
+      <span class="badge badge-upload">${SRC.upload.icon} ${SRC.upload.label} ${t('settings.histHistory')}</span>
+      <b class="hist-num">47</b>
+      <div class="hist-bar"><i style="width:18%;background:#4C8DFF"></i></div>
+      <span class="hist-lab">${t('settings.histRetention')}</span>${sel('histUpRetention', [['30',dayOpt(30)],['90',dayOpt(90)],['180',dayOpt(180)]])}
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.histAutoArchive')}</div><div class="frow-desc">${t('settings.histAutoArchiveDesc')}</div></div>
+      <div class="frow-ctl">${sw('histAutoArchive', s.histAutoArchive)}</div>
+    </div>
+    <div class="frow readonly">
+      <div class="frow-info"><div class="frow-label">${t('settings.exportGuard')}</div></div>
+      <div class="frow-ctl"><span class="badge badge-blue">info</span><span class="ro-txt">${t('settings.exportGuardText')}</span></div>
+    </div>`;
+}
+function renderAlert(){
+  const s = state.settings;
+  $('#cardAlertBody').innerHTML = `
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label"><span class="red-dot-d"></span>${t('settings.alertHarmful')}</div><div class="frow-desc">${t('settings.alertHarmfulDesc')}</div></div>
+      <div class="frow-ctl">${sw('alertHarmful', s.alertHarmful)}</div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.alertLowConf')}</div><div class="frow-desc">${t('settings.alertLowConfDesc')}</div></div>
+      <div class="frow-ctl">${slider('alertLowConf', 0.30, 0.90, 0.05, 'warn', 0)}</div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.alertDesktop')}</div><div class="frow-desc">${t('settings.alertDesktopDesc')}</div></div>
+      <div class="frow-ctl">${sw('alertDesktop', s.alertDesktop)}<span class="badge badge-yellow">session</span></div>
+    </div>`;
+}
+function renderPref(){
+  const s = state.settings;
+  const secOpt = n => t('settings.secsOpt', { n });
+  $('#cardPrefBody').innerHTML = `
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.prefNight')}</div><div class="frow-desc">${t('settings.prefNightDesc')}</div></div>
+      <div class="frow-ctl">${sw('prefNight', s.prefNight)}<span class="st-tag imm">${t('settings.scopeImmediate')}</span></div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.prefCompact')}</div><div class="frow-desc">${t('settings.prefCompactDesc')}</div></div>
+      <div class="frow-ctl">${sw('prefCompact', s.prefCompact)}<span class="st-tag imm">${t('settings.scopeImmediate')}</span></div>
+    </div>
+    <div class="frow">
+      <div class="frow-info"><div class="frow-label">${t('settings.prefRefresh')}</div><div class="frow-desc">${t('settings.prefRefreshDesc')}</div></div>
+      <div class="frow-ctl">${sel('prefRefresh', [['15',secOpt(15)],['30',secOpt(30)],['60',secOpt(60)]])}<span class="badge badge-yellow">session</span></div>
+    </div>`;
+}
+function renderSys(){
+  $('#cardSysBody').innerHTML = `
+    <div class="frow readonly"><div class="frow-info"><div class="frow-label">${t('settings.sysUptime')}</div></div><div class="frow-ctl ro-txt">${t('settings.sysUptimeVal')}</div></div>
+    <div class="frow readonly"><div class="frow-info"><div class="frow-label">${t('settings.sysDevice')}</div></div><div class="frow-ctl ro-txt">Edge-Nano-01</div></div>
+    <div class="frow readonly"><div class="frow-info"><div class="frow-label">${t('settings.sysStorage')}</div></div>
+      <div class="frow-ctl" style="gap:8px"><div class="hist-bar" style="width:120px"><i style="width:58%;background:#E8542F"></i></div><span class="mono ro-txt">58%</span></div>
+    </div>`;
+}
+function renderSettings(){ renderParams(); renderRealtime(); renderUpload(); renderHist(); renderAlert(); renderPref(); }
+
+/* ================= 渲染：个人中心 ================= */
+function renderProfile(){
+  const guest = state.userMode==='guest';
+  const who = t(guest ? 'shell.letter.guest' : 'shell.letter.operator');
+  const isEn = !!(window.I18N && I18N.lang === 'en');
+  $('#nickLabel').textContent = guest ? t('shell.nick.guest') : (isEn ? t('shell.nick.operator') : state.nickname);
+  $('#avatarLetter').textContent = who;
+  if (window.Shell && window.Shell.refreshUser) window.Shell.refreshUser();   // 同步外壳头像/昵称
+  $('#avatarBtn').classList.toggle('guest-av', guest);
+  $('#profileMeta').textContent = guest
+    ? t('settings.profileMeta.guest')
+    : t('settings.profileMeta.op', { account:'admin@xmeng.ai', registered:'2024-03', lastLogin: t('settings.rel.today') + ' 09:12' });
+  $('#roleRow').innerHTML = guest
+    ? `<span class="role role-viewer cur">${t('settings.role.guest')}</span>`
+    : `<span class="role role-admin cur">${t('settings.role.admin')}</span>`;
+  const st = state.profile.stats;
+  $('#profileKpis').innerHTML = [
+    [st.recog,t('settings.kpi.recog')],[st.batches,t('settings.kpi.batches')],[st.exports,t('settings.kpi.exports')],[st.activeDays,t('settings.kpi.days')],
+  ].map(([n,l])=>`<div class="mini-kpi"><b>${fmt(n)}</b><span>${l}</span></div>`).join('');
+}
+/* 身份切换：操作员(登录·全部功能) / 游客(未登录·只读观看) */
+function applyGuestUI(){
+  const guest = state.userMode==='guest';
+  document.body.classList.toggle('guest', guest);
+  $$('#identitySel .identity-btn').forEach(b=>b.classList.toggle('active', b.dataset.mode===state.userMode));
+}
+function setUserMode(mode){
+  if (mode===state.userMode) return;
+  state.userMode = mode;
+  applyGuestUI();
+  renderProfile();
+  syncShellUser();                              // 身份回写登录态（wv_user）
+  addLog('account', mode==='guest' ? 'settings.log.guest' : 'settings.log.operator');
+  toast(mode==='guest' ? t('settings.toast.guest') : t('settings.toast.operator'));
+}
+$('#identitySel').addEventListener('click', e=>{
+  const b = e.target.closest('[data-mode]');
+  if (b) setUserMode(b.dataset.mode);
+});
+function renderDevices(){
+  $('#devList').innerHTML = state.devices.map(d=>`
+    <div class="dev-row" data-id="${d.id}">
+      <div class="dev-info"><div class="dev-name">${d.name}</div><div class="dev-os">${d.os}</div></div>
+      <span class="dev-active">${d.active}</span>
+      ${d.isCurrent ? `<span class="badge badge-green">${t('settings.currentDevice')}</span>`
+                    : `<button class="btn-text red" data-kick="${d.id}">${t('settings.kickBtn')}</button>`}
+    </div>`).join('');
+}
+function renderLoginLog(){
+  $('#loginLogList').innerHTML = state.loginLog.map(l=>`
+    <div class="log-row">
+      <span class="mono">${l.time}</span>
+      <span>${l.device}</span>
+      <span class="ip">${l.ip}</span>
+      <span class="badge ${l.ok?'badge-green':'badge-red'}">${l.ok ? t('settings.loginLogOk') : t('settings.loginLogFail')}</span>
+    </div>`).join('');
+}
+function addLog(type, tKey, params){
+  const d=new Date();
+  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  state.log.unshift({time, type, tKey, params});
+  renderLog();
+}
+function renderLog(){
+  $('#logList').innerHTML = state.log.slice(0,6).map(l=>`
+    <div class="log-item">
+      <span class="mono">${l.time}</span>
+      <span class="badge ${l.type==='settings'?'badge-orange':'badge-blue'}">${t('settings.logBadge.'+l.type)}</span>
+      <span class="log-txt">${t(l.tKey, l.params)}</span>
+    </div>`).join('');
+}
+
+/* ================= 昵称编辑 ================= */
+function nickLabelEl(){
+  const el = document.createElement('span');
+  el.className='nick'; el.id='nickLabel'; el.textContent = state.nickname;
+  return el;
+}
+function commitNick(val){
+  val = val.trim() || state.nickname;
+  const old = state.savedNick;
+  const input = document.querySelector('.nick-input');
+  if (input) input.replaceWith(nickLabelEl());     // 恢复标签
+  if (val !== old){
+    state.nickname = val;
+    state.savedNick = val;                          // 昵称即时生效
+    addLog('account', 'settings.log.nick', { name: val });
+  } else {
+    state.nickname = val;
+  }
+  renderProfile();
+  syncShellUser();                                 // 昵称回写登录态（wv_user）
+}
+function startNickEdit(){
+  const label = $('#nickLabel');
+  const input = document.createElement('input');
+  input.className='nick-input'; input.value=state.nickname; input.maxLength=12;
+  label.replaceWith(input); input.focus(); input.select();
+  let done=false;
+  const finish = v=>{ if (done) return; done=true; commitNick(v); };
+  input.addEventListener('keydown', e=>{
+    if (e.key==='Enter') finish(input.value);
+    if (e.key==='Escape'){ done=true; input.replaceWith(nickLabelEl()); }
+  });
+  input.addEventListener('blur', ()=> finish(input.value));
+}
+
+/* ================= 密码 modal ================= */
+function strength(pw){
+  let s=0;
+  if (pw.length>=8) s++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+  if (/\d/.test(pw) || /[^a-zA-Z0-9]/.test(pw)) s++;
+  return s;
+}
+function updatePwdStrength(pw){
+  const s = strength(pw);
+  const segs = $$('#pwBar .seg');
+  const color = s<=1 ? '#FF4D4F' : s===2 ? '#F5B841' : '#3DDC84';
+  segs.forEach((el,i)=>{
+    el.style.background = i<s ? color : '';
+  });
+  $('#pwStrength').textContent = pw ? t('settings.pwd.' + ['','weak','mid','strong'][s]) : '';
+}
+function setPwdSubmit(){
+  const old=$('#pwOld').value, nw=$('#pwNew').value, cf=$('#pwConfirm').value;
+  const mismatch = !!(nw && cf && nw!==cf);
+  $('#pwTip').hidden = !mismatch;
+  $('#pwSubmit').disabled = !old || !nw || !cf || mismatch;
+}
+function openPwdModal(){
+  $('#pwOld').value=''; $('#pwNew').value=''; $('#pwConfirm').value='';
+  updatePwdStrength(''); setPwdSubmit();
+  openModal('pwdModal');
+}
+
+/* ================= Modal 系统 ================= */
+function openModal(id){ $('#modalMask').classList.add('open'); $(id).classList.add('open'); }
+function closeModal(){ $('#modalMask').classList.remove('open'); $$('.modal').forEach(m=>m.classList.remove('open')); }
+
+/* ================= 踢设备 / 恢复默认 ================= */
+function kickDevice(id){
+  const dev = state.devices.find(d=>d.id===id); if (!dev) return;
+  const row = document.querySelector(`.dev-row[data-id="${id}"]`);
+  if (row) row.classList.add('leaving');            // 300ms 淡出
+  setTimeout(()=>{ state.devices = state.devices.filter(d=>d.id!==id); renderDevices(); }, 320);
+  addLog('account', 'settings.log.kick', { name: dev.name });
+  toast(t('settings.toast.kick'));
+}
+/* ================= 事件绑定 ================= */
+/* 外壳"个人资料"（顶栏头像 / 侧栏用户）→ 锚定 P0 呼吸高亮（由 _shell.js 调用） */
+window.Shell.onProfile = function(){
+  const card = $('#cardProfile');
+  card.scrollIntoView({behavior:'smooth', block:'start'});
+  card.classList.remove('breathe'); void card.offsetWidth; card.classList.add('breathe');
+  setTimeout(()=>card.classList.remove('breathe'), 2300);
+};
+/* 头像上传 / 昵称编辑 / 改密 / 绑定 / 查看全部 */
+$('#camBtn').addEventListener('click', ()=> toast(t('settings.toast.avatar')));
+$('#btnEditNick').addEventListener('click', startNickEdit);
+$('#btnChangePwd').addEventListener('click', openPwdModal);
+$('#btnBindPhone').addEventListener('click', ()=> toast(t('settings.toast.phone')));
+$('#btnLoginAll').addEventListener('click', ()=> toast(t('settings.toast.loginAll')));
+
+/* 设备下线 */
+$('#devList').addEventListener('click', e=>{
+  const b = e.target.closest('[data-kick]');
+  if (b) kickDevice(+b.dataset.kick);
+});
+
+/* switch：设置项 */
+document.addEventListener('click', e=>{
+  const sw = e.target.closest('.switch[data-key]');
+  if (sw){
+    const key = sw.dataset.key;
+    sw.classList.toggle('on', !state.settings[key]);   // 先同步视觉再提交
+    setSetting(key, !state.settings[key], key==='thresholdUnified');
+    return;
+  }
+  const ui = e.target.closest('.switch[data-ui]');
+  if (ui){
+    ui.classList.toggle('on');
+    toast(ui.classList.contains('on') ? t('settings.toast.twoFactorOn') : t('settings.toast.twoFactorOff'));
+  }
+});
+
+/* slider：拖动跟随气泡 + 释放提交 */
+document.addEventListener('input', e=>{
+  const s = e.target.closest('input[type=range][data-key]'); if (!s) return;
+  const key = s.dataset.key;
+  const min=+s.min, max=+s.max;
+  const pct = clamp((s.value-min)/(max-min)*100, 4, 96);
+  const bubble = s.parentElement.querySelector('.slider-bubble');
+  if (bubble){
+    const frac = String(s.step).includes('.');
+    bubble.textContent = (frac ? Number(s.value).toFixed(2) : s.value) + (s.dataset.unit||'');
+    bubble.style.left = pct+'%';
+  }
+  const color = s.classList.contains('up') ? '#4C8DFF' : s.classList.contains('warn') ? '#F5B841' : '#E8542F';
+  s.style.background = `linear-gradient(90deg, ${color} ${pct}%, var(--block) ${pct}%)`;
+});
+document.addEventListener('change', e=>{
+  const s = e.target.closest('input[type=range][data-key]'); if (!s) return;
+  const key = s.dataset.key;
+  const val = String(s.step).includes('.') ? parseFloat(s.value) : parseInt(s.value,10);
+  setSetting(key, val, false);
+});
+
+/* select */
+document.addEventListener('change', e=>{
+  const sl = e.target.closest('select[data-key]'); if (!sl) return;
+  setSetting(sl.dataset.key, sl.value, false);
+});
+
+/* 密码 modal 内部 */
+$('#pwOld').addEventListener('input', setPwdSubmit);
+$('#pwNew').addEventListener('input', e=>{ updatePwdStrength(e.target.value); setPwdSubmit(); });
+$('#pwConfirm').addEventListener('input', setPwdSubmit);
+$('#pwSubmit').addEventListener('click', ()=>{
+  closeModal();
+  addLog('account', 'settings.log.pwd');
+  toast(t('settings.toast.pwd'));
+});
+
+/* Modal 关闭 */
+$('#modalMask').addEventListener('click', closeModal);
+$$('.modal-x, [data-close]').forEach(b=>b.addEventListener('click', closeModal));
+
+/* Esc 关闭 modal */
+document.addEventListener('keydown', e=>{ if (e.key==='Escape') closeModal(); });
+
+/* ================= 初始化 ================= */
+loadShellTheme();                                  // 主题与外壳同步（wv_theme）
+loadShellUser();                                   // 身份从登录态初始化（wv_user）
+applyImmediate('prefNight', state.settings.prefNight);
+applyImmediate('prefCompact', state.settings.prefCompact);
+applyGuestUI();
+renderProfile(); renderDevices(); renderLoginLog();
+renderSettings(); renderSys(); renderLog();
+/* 外壳顶栏切换主题时，同步设置页"夜间模式"开关 */
+document.addEventListener('wv:theme', e=>{
+  const theme = (e.detail && e.detail.theme) || 'dark';
+  state.settings.prefNight = (theme === 'dark');
+  renderPref();
+});
+
+/* ================= 语言切换：重刷缓存文本 + 全量重渲染 ================= */
+function refreshLang(){
+  Object.keys(SRC).forEach(k => { SRC[k].label = t('common.src.' + k); });
+  /* 重建演示假数据（设备 / 登录历史），否则切语言后保持旧语言 */
+  state.devices = [
+    { id:1, name:t('settings.device.pc'),  os:'Windows 11 · Chrome 128', active:t('settings.device.current'), isCurrent:true },
+    { id:2, name:t('settings.device.laptop'), os:'Windows 11 · Edge 126', active:t('settings.rel.today')+' 08:15', isCurrent:false },
+    { id:3, name:'iPhone 15', os:'iOS 18 · Safari', active:t('settings.rel.yesterday')+' 21:04', isCurrent:false },
+  ];
+  state.loginLog = [
+    { time:t('settings.rel.today')+' 09:12', device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:true },
+    { time:t('settings.rel.today')+' 08:57', device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:false },
+    { time:t('settings.rel.yesterday')+' 21:04', device:'iPhone 15 · iOS 18', ip:t('settings.region.zhejiang'), ok:true },
+    { time:t('settings.rel.yesterday')+' 19:30', device:'Chrome · macOS', ip:t('settings.region.shanghai'), ok:true },
+    { time:t('settings.rel.3d'), device:'Edge · Windows 11', ip:t('settings.region.zhejiang'), ok:true },
+  ];
+  I18N.applyStatic();
+  renderProfile(); renderDevices(); renderLoginLog();
+  renderSettings(); renderSys(); renderLog();
+  if ($('#pwdModal').classList.contains('open')){   // 改密弹窗打开时同步强度/校验
+    updatePwdStrength($('#pwNew').value); setPwdSubmit();
+  }
+}
+document.addEventListener('wv:lang', refreshLang);
+</script>
+</body>
+</html>

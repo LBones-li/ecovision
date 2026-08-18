@@ -1,0 +1,2162 @@
+# AI 智能检测平台 · OpenAPI 契约（核心端点集）
+# 依据 开发文档/接口设计.md（40+1 端点权威）。本次冻结阶段 3/4/5 核心集：
+# A 认证4 / B 用户6 / C 识别6+1WS / D 记录4 / E 会话2 / F 统计3 / J 日志2 / L 设置3 / M 文件1 / N 系统2 = 33 HTTP + 1 WS。
+# 预留（阶段 7/8 补全）：G 训练3 / H 评估1 / I 鲁棒1 / K 报表2。
+# WS C-07 /detect/realtime 用 webhooks 段声明（见 webhooks:）。
+# 契约变更时同步更新 frontend/web/src/mocks/handlers.ts 与重新生成 types.ts（RF-14）。
+openapi: 3.1.0
+info:
+  title: AI 智能检测平台 API
+  description: 智能垃圾分类识别系统 · FastAPI 后端接口契约
+  version: 0.1.0
+servers:
+  - url: http://localhost:8000/api/v1
+paths:
+  # ================= N 系统（2） =================
+  /health:
+    get:
+      summary: 存活探针（N-01）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthData"
+  /ready:
+    get:
+      summary: 就绪探针（N-02）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyData"
+  # ================= A 认证（4） =================
+  /auth/register:
+    post:
+      summary: 用户注册（A-01，免鉴权）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterData"
+  /auth/login:
+    post:
+      summary: 用户登录（A-02，免鉴权）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginData"
+  /auth/logout:
+    post:
+      summary: 登出（A-03，需登录）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /auth/me:
+    get:
+      summary: 当前用户信息（A-04，免鉴权，游客返回 authenticated=false）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeData"
+  # ================= B 用户（6） =================
+  /user/profile:
+    get:
+      summary: 个人资料（B-01，需登录）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileData"
+    put:
+      summary: 更新个人资料（B-02，需登录）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdateRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileUpdateData"
+  /user/password:
+    post:
+      summary: 修改密码（B-03，需登录）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /user/devices:
+    get:
+      summary: 登录设备列表（B-04，需登录）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevicesData"
+  /user/devices/{device_id}/revoke:
+    post:
+      summary: 指定设备下线（B-05，需登录）
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /user/login-history:
+    get:
+      summary: 登录历史（B-06，需登录）
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 5
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginHistoryPage"
+  # ================= C 识别（6 + 1 WS） =================
+  /detect/upload:
+    post:
+      summary: 单图上传识别（C-01，需登录，落库）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetectResponse"
+  /detect/batch:
+    post:
+      summary: 批量识别（C-02，需登录，落库）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/BatchRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetectBatchResponse"
+  /detect/image:
+    post:
+      summary: base64 单图识别（C-03，需登录，不落库）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetectResponse"
+  /detect/session/start:
+    post:
+      summary: 启动实时会话（C-04，需登录）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionStartRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionStartData"
+  /detect/session/stop:
+    post:
+      summary: 停止实时会话（C-05，需登录）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionStopRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionStopData"
+  /detect/realtime/mjpeg:
+    get:
+      summary: MJPEG 实时流（C-06，游客可看只读画面，非 JSON）
+      parameters:
+        - name: camera_index
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: MJPEG 视频流（multipart/x-mixed-replace）
+          content:
+            multipart/x-mixed-replace:
+              schema:
+                type: string
+                format: binary
+  # ================= D 记录（4） =================
+  /records:
+    get:
+      summary: 记录列表（D-01，游客可查）
+      parameters:
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [realtime, upload]
+        - name: start_time
+          in: query
+          schema:
+            type: string
+        - name: end_time
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [normal, low_confidence, alert]
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [time, confidence]
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [desc, asc]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordsPage"
+  /records/summary:
+    get:
+      summary: 筛选结果概览（D-04，游客可查）
+      parameters:
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [realtime, upload]
+        - name: start_time
+          in: query
+          schema:
+            type: string
+        - name: end_time
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [normal, low_confidence, alert]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordsSummaryData"
+  /records/{record_id}:
+    get:
+      summary: 记录详情（D-02，游客可查）
+      parameters:
+        - name: record_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordDetailData"
+    delete:
+      summary: 删除记录（D-03，需登录）
+      parameters:
+        - name: record_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  # ================= E 会话（2） =================
+  /sessions:
+    get:
+      summary: 会话列表（E-01，游客可查）
+      parameters:
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [realtime, upload]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, completed, failed, archived]
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionsPage"
+  /sessions/{session_id}:
+    get:
+      summary: 会话详情（E-02，游客可查）
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionDetailData"
+  # ================= F 统计（3） =================
+  /stats/summary:
+    get:
+      summary: 首页指标快照（F-01，游客可查）
+      parameters:
+        - name: timezone_offset_minutes
+          in: query
+          schema:
+            type: integer
+            default: 480
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsSummary"
+  /stats/overview:
+    get:
+      summary: 数据概览综合（F-02，游客可查）
+      parameters:
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [all, realtime, upload]
+            default: all
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: [today, week, month]
+            default: week
+        - name: timezone_offset_minutes
+          in: query
+          schema:
+            type: integer
+            default: 480
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsOverviewData"
+  /stats/trend:
+    get:
+      summary: 日 / 时趋势（F-03，游客可查）
+      parameters:
+        - name: granularity
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [day, hour]
+        - name: source_type
+          in: query
+          schema:
+            type: string
+            enum: [realtime, upload]
+        - name: start_time
+          in: query
+          schema:
+            type: string
+        - name: end_time
+          in: query
+          schema:
+            type: string
+        - name: timezone_offset_minutes
+          in: query
+          schema:
+            type: integer
+            default: 480
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsTrendData"
+  # ================= J 日志（2） =================
+  /logs:
+    get:
+      summary: 日志列表（J-01，游客仅可查 type=system）
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [system, operation]
+            default: system
+        - name: level
+          in: query
+          schema:
+            type: string
+            enum: [DEBUG, INFO, WARN, ERROR]
+        - name: start_time
+          in: query
+          schema:
+            type: string
+        - name: end_time
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPage"
+  /logs/summary:
+    get:
+      summary: 日志级别分布（J-02，游客可查）
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogSummaryData"
+  # ================= L 设置（3） =================
+  /settings:
+    get:
+      summary: 获取全部设置（L-01，需登录，游客拦截）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingList"
+    put:
+      summary: 批量更新设置（L-02，需登录，游客拦截）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingUpdateRequest"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingList"
+  /settings/log:
+    get:
+      summary: 设置 / 账户操作日志（L-03，需登录，游客拦截）
+      parameters:
+        - name: op_type
+          in: query
+          schema:
+            type: string
+            enum: [settings, account]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsLogPage"
+  # ================= M 文件（1） =================
+  /files/eval/{name}:
+    get:
+      summary: 评估图（H-01 images URL，从 runs/detect 读）
+      tags: [files]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: PNG 图片
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+  /files/{record_id}/{resource}:
+    get:
+      summary: 图片资源访问（M-01，游客可只读回看，非 JSON）
+      parameters:
+        - name: record_id
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 记录 id；eval 指向评估 PNG
+        - name: resource
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [original, annotated, thumbnail]
+      responses:
+        "200":
+          description: 图片文件流（image/jpeg 或 image/png）
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+
+  # ================= G 训练（阶段 8） =================
+  /train:
+    post:
+      summary: 训练任务创建（G-01，需登录）
+      tags: [train]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrainRequest"
+      responses:
+        "200":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainTaskItem"
+        "409":
+          description: 训练已在运行中
+  /train/status:
+    get:
+      summary: 训练状态（G-02，需登录，2s 轮询）
+      tags: [train]
+      parameters:
+        - name: task_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainStatusData"
+  /train/tasks:
+    get:
+      summary: 训练任务列表（G-03，需登录）
+      tags: [train]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: size
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: 任务列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainTaskListData"
+  # ================= H 评估（阶段 8） =================
+  /evaluate/snapshot:
+    get:
+      summary: 评估快照（H-01，游客可读）
+      tags: [evaluate]
+      responses:
+        "200":
+          description: 评估快照（无数据返回 data=null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationSnapshotData"
+  # ================= I 鲁棒（阶段 8） =================
+  /robust/run:
+    post:
+      summary: 鲁棒性测试（I-01，需登录）
+      tags: [robust]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RobustRunRequest"
+      responses:
+        "200":
+          description: 鲁棒结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RobustRunData"
+  # ================= K 报表（阶段 7 已实现，阶段 9 补契约） =================
+  /reports/recognition.csv:
+    get:
+      summary: 识别记录 CSV 导出（K-01，需登录）
+      tags: [reports]
+      responses:
+        "200":
+          description: CSV 文件流（UTF-8 BOM）
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+  /reports/logs.csv:
+    get:
+      summary: 日志 CSV 导出（K-02，需登录）
+      tags: [reports]
+      responses:
+        "200":
+          description: CSV 文件流（UTF-8 BOM）
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+webhooks:
+  # ================= C-07 WS /detect/realtime（OpenAPI 3.1 webhooks 段） =================
+  /detect/realtime:
+    post:
+      summary: WebSocket 实时识别（C-07，游客可连只读画面，推理/落库需登录）
+      description: |
+        握手 query：session_id 必填、token 必填（游客可不带，仅只读画面）。
+        上行帧（二进制）：JPEG bytes（可含 4 字节 frame_id 前缀），Canvas 压缩上传。
+        上行心跳（JSON 文本）：客户端每 10s 发 {"type":"ping"}。
+        下行结果（JSON）：{"frame_id","detections","counts","inference_time_ms","fps","persisted","error"}。
+        下行心跳（JSON）：{"type":"pong"}。
+        节流落库：≥ realtime.throttle_seconds（默认 1s）才持久化，persisted 标识；推理忙丢弃新帧；
+        全局 50 帧/s 配额，超额新会话降频 5fps，超限 429；游客推理返回 403 消息。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RealtimeUpstreamMessage"
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: 下行消息（JSON）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RealtimeDownstreamMessage"
+components:
+  schemas:
+    # ============ 通用 ============
+    ApiEnvelope:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: integer
+          description: 业务状态码，与 HTTP 状态码一致
+        message:
+          type: string
+          description: 成功 success；失败为人类可读错误文案
+        data:
+          description: 业务数据；无数据时传 null
+          nullable: true
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          nullable: true
+    Pagination:
+      type: object
+      required: [total, page, size, items]
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+        items:
+          type: array
+          items: {}
+    # ============ N 系统 ============
+    HealthData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [ok]
+            version:
+              type: string
+            uptime_seconds:
+              type: integer
+      required: [code, message, data]
+    ReadyData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: [ready, degraded]
+            model_loaded:
+              type: boolean
+            model_version:
+              type: string
+            device:
+              type: string
+            database:
+              type: string
+              enum: [ok, error]
+      required: [code, message, data]
+    # ============ A 认证 ============
+    RegisterRequest:
+      type: object
+      required: [username, password, confirm_password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 20
+        password:
+          type: string
+          minLength: 6
+          maxLength: 20
+        confirm_password:
+          type: string
+    LoginRequest:
+      type: object
+      required: [username, password, device_token, device_name]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        device_token:
+          type: string
+          description: 设备指纹 UUID
+        device_name:
+          type: string
+        device_os:
+          type: string
+        user_agent:
+          type: string
+        ip_address:
+          type: string
+        ip_location:
+          type: string
+    LogoutRequest:
+      type: object
+      properties:
+        device_token:
+          type: string
+          description: 空 = 登出当前设备
+    RegisterData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            user:
+              $ref: "#/components/schemas/UserBrief"
+      required: [code, message, data]
+    LoginData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [token, user]
+          properties:
+            token:
+              type: string
+            user:
+              $ref: "#/components/schemas/UserBrief"
+      required: [code, message, data]
+    MeData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [authenticated]
+          properties:
+            authenticated:
+              type: boolean
+            user:
+              nullable: true
+              $ref: "#/components/schemas/UserBrief"
+      required: [code, message, data]
+    UserBrief:
+      type: object
+      required: [id, username, role]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string
+          enum: [user]
+        nickname:
+          type: string
+        letter:
+          type: string
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        two_factor_enabled:
+          type: boolean
+        avatar_path:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+        last_login_at:
+          type: string
+          nullable: true
+    # ============ B 用户 ============
+    ProfileData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [user]
+          properties:
+            user:
+              $ref: "#/components/schemas/UserBrief"
+            metrics:
+              type: object
+              properties:
+                total_records:
+                  type: integer
+                upload_batches:
+                  type: integer
+                report_exports:
+                  type: integer
+                active_days:
+                  type: integer
+      required: [code, message, data]
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        two_factor_enabled:
+          type: boolean
+        avatar:
+          type: string
+          description: base64 编码头像
+    ProfileUpdateData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            user:
+              $ref: "#/components/schemas/UserBrief"
+      required: [code, message, data]
+    PasswordChangeRequest:
+      type: object
+      required: [old_password, new_password, confirm_password]
+      properties:
+        old_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 6
+          maxLength: 20
+        confirm_password:
+          type: string
+    DevicesData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [devices]
+          properties:
+            devices:
+              type: array
+              items:
+                type: object
+                properties:
+                  device_token:
+                    type: string
+                  device_name:
+                    type: string
+                  device_os:
+                    type: string
+                  last_active:
+                    type: string
+                  ip_location:
+                    type: string
+                  is_current:
+                    type: boolean
+                  is_revoked:
+                    type: boolean
+      required: [code, message, data]
+    LoginHistoryPage:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  login_at:
+                    type: string
+                  status:
+                    type: string
+                  device_name:
+                    type: string
+                  device_os:
+                    type: string
+                  ip_address:
+                    type: string
+                  ip_location:
+                    type: string
+                  is_current:
+                    type: boolean
+      required: [code, message, data]
+    # ============ C 识别 ============
+    Detection:
+      type: object
+      required: [class_id, class_name, confidence, box]
+      properties:
+        class_id:
+          type: integer
+        class_name:
+          type: string
+        confidence:
+          type: number
+          format: float
+        box:
+          type: array
+          items:
+            type: number
+            format: float
+          minItems: 4
+          maxItems: 4
+        area:
+          type: number
+          format: float
+        material:
+          type: string
+          nullable: true
+          description: 可回收目标的材质（metal/paper/plastic/cardboard/glass/textile/e_waste/other）；非可回收或无模型时为 null
+        material_confidence:
+          type: number
+          format: float
+          nullable: true
+          description: 材质识别置信度（0..1）；未识别时为 null
+    UploadRequest:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: jpg/jpeg/png/bmp，≤10MB
+        conf_threshold:
+          type: number
+          format: float
+          minimum: 0.1
+          maximum: 0.9
+        remark:
+          type: string
+        save_original:
+          type: boolean
+        session_id:
+          type: integer
+    BatchRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            type: string
+            format: binary
+          description: 1–20 张，每张 ≤10MB
+        conf_threshold:
+          type: number
+          format: float
+          minimum: 0.1
+          maximum: 0.9
+        remark:
+          type: string
+        save_original:
+          type: boolean
+    ImageRequest:
+      type: object
+      required: [image_base64]
+      properties:
+        image_base64:
+          type: string
+          description: data URI 或裸 base64
+        conf_threshold:
+          type: number
+          format: float
+          minimum: 0.1
+          maximum: 0.9
+    DetectResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [detections, inference_time_ms, device, model_version, created_at]
+          properties:
+            detections:
+              type: array
+              items:
+                $ref: "#/components/schemas/Detection"
+            counts:
+              type: object
+              additionalProperties:
+                type: integer
+            inference_time_ms:
+              type: number
+              format: float
+            device:
+              type: string
+            model_version:
+              type: string
+            created_at:
+              type: string
+            annotated_image_base64:
+              type: string
+            record_id:
+              type: integer
+              nullable: true
+            session_id:
+              type: integer
+              nullable: true
+            status:
+              type: string
+              enum: [normal, low_confidence, alert]
+            confidence:
+              type: number
+              format: float
+              nullable: true
+      required: [code, message, data]
+    DetectBatchResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [session_id, session_code, total_ms, summary, results]
+          properties:
+            session_id:
+              type: integer
+            session_code:
+              type: string
+            total_ms:
+              type: number
+              format: float
+            summary:
+              type: object
+              properties:
+                total_files:
+                  type: integer
+                total_targets:
+                  type: integer
+                avg_confidence:
+                  type: number
+                  format: float
+                failed_count:
+                  type: integer
+            results:
+              type: array
+              items:
+                type: object
+                allOf:
+                  - $ref: "#/components/schemas/DetectResponse"
+                  - type: object
+                    properties:
+                      error_message:
+                        type: string
+                        nullable: true
+      required: [code, message, data]
+    SessionStartRequest:
+      type: object
+      properties:
+        run_device:
+          type: string
+          default: Edge-Nano-01
+        auto_stop_after:
+          type: integer
+          description: 缺省取设置 realtime.session_seconds（默认 60）
+    SessionStartData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [session_id, session_code, started_at, expires_at]
+          properties:
+            session_id:
+              type: integer
+            session_code:
+              type: string
+            started_at:
+              type: string
+            expires_at:
+              type: string
+      required: [code, message, data]
+    SessionStopRequest:
+      type: object
+      required: [session_id]
+      properties:
+        session_id:
+          type: integer
+    SessionStopData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [session_id, status]
+          properties:
+            session_id:
+              type: integer
+            status:
+              type: string
+            actual_count:
+              type: integer
+            target_count:
+              type: integer
+            duration_seconds:
+              type: integer
+      required: [code, message, data]
+    RealtimeUpstreamMessage:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [ping]
+          description: 心跳；帧为二进制 JPEG
+    RealtimeDownstreamMessage:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [pong]
+        frame_id:
+          type: integer
+        detections:
+          type: array
+          items:
+            $ref: "#/components/schemas/Detection"
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        inference_time_ms:
+          type: number
+          format: float
+        fps:
+          type: number
+          format: float
+        persisted:
+          type: boolean
+        error:
+          type: string
+          nullable: true
+    # ============ D 记录 ============
+    RecordItem:
+      type: object
+      required: [id, source_type, backend, model_version, device, inference_time_ms, created_at]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+          nullable: true
+        session_id:
+          type: integer
+          nullable: true
+        session_code:
+          type: string
+          nullable: true
+        source_type:
+          type: string
+          enum: [realtime, upload]
+        source_name:
+          type: string
+        backend:
+          type: string
+        model_version:
+          type: string
+        device:
+          type: string
+        run_device:
+          type: string
+          nullable: true
+        inference_time_ms:
+          type: number
+          format: float
+        confidence:
+          type: number
+          format: float
+          nullable: true
+        status:
+          type: string
+          enum: [normal, low_confidence, alert]
+        remark:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+        thumbnail_url:
+          type: string
+          nullable: true
+        original_url:
+          type: string
+          nullable: true
+        annotated_url:
+          type: string
+          nullable: true
+        detections_count:
+          type: integer
+        top_class:
+          type: string
+          nullable: true
+    RecordsPage:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/RecordItem"
+      required: [code, message, data]
+    RecordDetailData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [record]
+          properties:
+            record:
+              $ref: "#/components/schemas/RecordItem"
+            detections:
+              type: array
+              items:
+                $ref: "#/components/schemas/Detection"
+      required: [code, message, data]
+    RecordsSummaryData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total]
+          properties:
+            total:
+              type: integer
+            source_distribution:
+              type: object
+              properties:
+                realtime:
+                  type: integer
+                upload:
+                  type: integer
+            avg_confidence:
+              type: number
+              format: float
+              nullable: true
+            alert_count:
+              type: integer
+            low_confidence_count:
+              type: integer
+            top_classes:
+              type: array
+              items:
+                type: object
+                properties:
+                  class_name:
+                    type: string
+                  count:
+                    type: integer
+            today_count:
+              type: integer
+      required: [code, message, data]
+    # ============ E 会话 ============
+    SessionItem:
+      type: object
+      required: [id, session_code, source_type, status]
+      properties:
+        id:
+          type: integer
+        session_code:
+          type: string
+        source_type:
+          type: string
+          enum: [realtime, upload]
+        status:
+          type: string
+          enum: [active, completed, failed, archived]
+        run_device:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+        ended_at:
+          type: string
+          nullable: true
+        duration_seconds:
+          type: integer
+        target_count:
+          type: integer
+        actual_count:
+          type: integer
+        failed_count:
+          type: integer
+        avg_confidence:
+          type: number
+          format: float
+          nullable: true
+        top_class:
+          type: string
+          nullable: true
+        progress:
+          type: integer
+    SessionsPage:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/SessionItem"
+      required: [code, message, data]
+    SessionDetailData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [session]
+          properties:
+            session:
+              $ref: "#/components/schemas/SessionItem"
+            records:
+              type: array
+              items:
+                $ref: "#/components/schemas/RecordItem"
+      required: [code, message, data]
+    # ============ F 统计 ============
+    StatsSummary:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [today_record_count]
+          properties:
+            today_record_count:
+              type: integer
+            average_confidence:
+              type: number
+              format: float
+              nullable: true
+            latest_model_version:
+              type: string
+              nullable: true
+            recent_records:
+              type: array
+              items:
+                $ref: "#/components/schemas/RecordItem"
+            class_counts:
+              type: object
+              additionalProperties:
+                type: integer
+            daily_counts:
+              type: array
+              items:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  count:
+                    type: integer
+            hourly_counts:
+              type: array
+              items:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  count:
+                    type: integer
+            today_hourly_classes:
+              type: array
+              items:
+                type: object
+                properties:
+                  hour:
+                    type: integer
+                  counts:
+                    type: object
+                    additionalProperties:
+                      type: integer
+      required: [code, message, data]
+    StatsOverviewData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [kpi]
+          properties:
+            kpi:
+              type: object
+              properties:
+                total_records:
+                  type: integer
+                today_records:
+                  type: integer
+                avg_confidence:
+                  type: number
+                  format: float
+                realtime_sessions_today:
+                  type: integer
+                realtime_fps:
+                  type: integer
+                realtime_avg_ms:
+                  type: number
+                  format: float
+                upload_batches_today:
+                  type: integer
+                upload_files_today:
+                  type: integer
+                avg_targets_per_batch:
+                  type: number
+                  format: float
+            category_distribution:
+              type: array
+              items:
+                type: object
+                properties:
+                  class_name:
+                    type: string
+                  count:
+                    type: integer
+            source_compare:
+              type: object
+              properties:
+                realtime:
+                  type: integer
+                upload:
+                  type: integer
+            hourly:
+              type: array
+              items:
+                type: object
+                properties:
+                  hour:
+                    type: string
+                  count:
+                    type: integer
+            heatmap:
+              type: array
+              items:
+                type: object
+                properties:
+                  day:
+                    type: string
+                  hour:
+                    type: string
+                  count:
+                    type: integer
+            category_table:
+              type: array
+              items:
+                type: object
+                properties:
+                  class_name:
+                    type: string
+                  count:
+                    type: integer
+                  avg_confidence:
+                    type: number
+                    format: float
+      required: [code, message, data]
+    StatsTrendData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [granularity, periods]
+          properties:
+            granularity:
+              type: string
+              enum: [day, hour]
+            periods:
+              type: array
+              items:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  count:
+                    type: integer
+      required: [code, message, data]
+    # ============ J 日志 ============
+    LogItem:
+      type: object
+      required: [id, created_at, level, module, message]
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+        level:
+          type: string
+          enum: [DEBUG, INFO, WARN, ERROR]
+        module:
+          type: string
+        message:
+          type: string
+        type:
+          type: string
+          enum: [system, operation]
+        user_id:
+          type: integer
+          nullable: true
+        op_type:
+          type: string
+          nullable: true
+        action:
+          type: string
+          nullable: true
+        ip_address:
+          type: string
+          nullable: true
+    LogPage:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/LogItem"
+      required: [code, message, data]
+    LogSummaryData:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, errors_today, levels]
+          properties:
+            total:
+              type: integer
+            errors_today:
+              type: integer
+            levels:
+              type: object
+              properties:
+                ERROR:
+                  type: integer
+                WARN:
+                  type: integer
+                INFO:
+                  type: integer
+                DEBUG:
+                  type: integer
+      required: [code, message, data]
+    # ============ L 设置 ============
+    SettingItem:
+      type: object
+      required: [key, value, value_type, scope]
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+        value_type:
+          type: string
+          enum: [int, float, bool, string, enum]
+        scope:
+          type: string
+          enum: [session, persist]
+        category:
+          type: string
+        description:
+          type: string
+        updated_at:
+          type: string
+    SettingList:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            settings:
+              type: object
+              additionalProperties:
+                $ref: "#/components/schemas/SettingItem"
+      required: [code, message, data]
+    SettingUpdateRequest:
+      type: object
+      required: [settings]
+      properties:
+        settings:
+          type: object
+          description: '键值映射，如 {"threshold.value": 0.75, "pref.night_mode": false}'
+          additionalProperties: true
+    SettingsLogPage:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/LogItem"
+      required: [code, message, data]
+    TrainRequest:
+      type: object
+      required: [base_model]
+      properties:
+        base_model:
+          type: string
+          enum: [yolov8n.pt, yolov8s.pt, yolov8m.pt]
+        epochs:
+          type: integer
+          default: 30
+        imgsz:
+          type: integer
+          default: 640
+        batch:
+          type: integer
+          default: 16
+    TrainTaskItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        base_model:
+          type: string
+        epochs:
+          type: integer
+        imgsz:
+          type: integer
+        batch:
+          type: integer
+        progress:
+          type: number
+        current_epoch:
+          type: integer
+        total_epochs:
+          type: integer
+        device:
+          type: string
+        error_message:
+          type: string
+        result_summary:
+          type: string
+        created_at:
+          type: string
+        started_at:
+          type: string
+        completed_at:
+          type: string
+    TrainStatusData:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            task_id:
+              type: integer
+            status:
+              type: string
+              enum: [queued, running, completed, failed]
+            base_model:
+              type: string
+            epochs:
+              type: integer
+            current_epoch:
+              type: integer
+            total_epochs:
+              type: integer
+            progress:
+              type: number
+            curves:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: number
+            error_message:
+              type: string
+            result_summary:
+              type: string
+    TrainTaskListData:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [total, page, size, items]
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            size:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/TrainTaskItem"
+    RobustRunRequest:
+      type: object
+      properties:
+        image_count:
+          type: integer
+          default: 10
+        scenes:
+          type: array
+          items:
+            type: string
+            enum: [light, blur, noise, occlusion, multi]
+    SceneResultData:
+      type: object
+      properties:
+        scene:
+          type: string
+        passed:
+          type: integer
+        total:
+          type: integer
+        accuracy:
+          type: number
+    RobustRunData:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          required: [results, overall_accuracy]
+          properties:
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/SceneResultData"
+            overall_accuracy:
+              type: number
+    EvaluationSnapshotData:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+          properties:
+            model_version:
+              type: string
+            device:
+              type: string
+            created_at:
+              type: string
+            mAP50:
+              type: number
+            mAP50_95:
+              type: number
+            precision:
+              type: number
+            recall:
+              type: number
+            class_names:
+              type: array
+              items:
+                type: string
+            per_class:
+              type: array
+              items:
+                type: object
+                properties:
+                  class_name:
+                    type: string
+                  ap50:
+                    type: number
+                  ap:
+                    type: number
+                  p:
+                    type: number
+                  r:
+                    type: number
+            images:
+              type: object
+              properties:
+                confusion_matrix:
+                  type: string
+                pr_curve:
+                  type: string
+                f1_curve:
+                  type: string
+            confusion_matrix:
+              type: array
+              items:
+                type: number
+            pr_curve:
+              type: array
+            f1_curve:
+              type: array

@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="login.title">WasteVision AI · 登录 / 注册</title>
+<!-- 主题预置：进入页面即应用已保存主题，避免换页闪烁 -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='9'%20fill='%23E8542F'/%3E%3Cg%20fill='none'%20stroke='%23fff'%20stroke-width='1.7'%20stroke-linecap='round'%20stroke-linejoin='round'%20transform='translate(4%204)'%3E%3Cpath%20d='M5.87%206.86%20A8%208%200%200%201%2019.52%209.26'/%3E%3Cpath%20d='M19.52%209.26%20L17.53%207.59%20M19.52%209.26%20L19.97%206.70'/%3E%3Cpath%20d='M19.52%2014.74%20A8%208%200%200%201%205.87%2017.14'/%3E%3Cpath%20d='M5.87%2017.14%20L8.31%2018.03%20M5.87%2017.14%20L6.32%2019.70'/%3E%3Cellipse%20cx='11.8'%20cy='12.2'%20rx='4.7'%20ry='3'/%3E%3Ccircle%20cx='11.8'%20cy='12.2'%20r='1.4'%20fill='%23fff'%20stroke='none'/%3E%3C/g%3E%3C/svg%3E">
+<!--
+  ============================================================
+  WasteVision AI · 登录 / 注册页
+  单文件交付：内联 CSS + JS，无外部依赖，离线可运行。
+  深色三级色阶与主系统（首页.html 等）完全一致：
+  背景 #0B0B0D / 卡片 #17171B / 内嵌块 #1E1E23，
+  主强调橙 #E8542F，状态色 绿#3DDC84 黄#F5B841 红#FF4D4F 蓝#4C8DFF。
+  布局：全屏左右分栏（5:7），左品牌展示 + 右表单。
+  游客模式：guestEnter() 直接进入主系统首页（首页.html）。
+  登录账号：注册成功后写入 localStorage wv_regs（纯前端演示）。
+  ============================================================
+-->
+<style>
+/* ============ 主题变量 ============ */
+:root{
+  --bg:#0B0B0D;
+  --card:#17171B;
+  --inner:#1E1E23;
+  --inner-hover:#2A2A32;
+  --line:rgba(255,255,255,.06);
+  --text:#FFFFFF;
+  --dim:#8A8A93;
+  --dimmer:#5A5A63;
+  --accent:#E8542F;
+  --accent2:#FF6B4A;
+  --green:#3DDC84;
+  --yellow:#F5B841;
+  --red:#FF4D4F;
+  --blue:#4C8DFF;
+  --radius:14px;
+  --mono:'JetBrains Mono',ui-monospace,'SF Mono','Consolas',monospace;
+  --ambient-top:#141418;              /* 品牌区环境光（顶部） */
+  --grid-dot:rgba(255,255,255,.035);  /* 网格点阵色 */
+  --dashed:rgba(255,255,255,.12);     /* 虚线描边 */
+  --theme-shadow:0 4px 14px rgba(0,0,0,.25);
+  --auth-bg:radial-gradient(120% 90% at 50% 32%,#121216 0%,#0B0B0D 62%);
+  --card-hi:rgba(255,255,255,.03);
+}
+:root[data-theme="light"]{
+  --bg:#F4F4F6;
+  --card:#FFFFFF;
+  --inner:#F0F0F3;
+  --inner-hover:#E7E7EC;
+  --line:rgba(0,0,0,.08);
+  --text:#151518;
+  --dim:#7A7A83;
+  --dimmer:#9A9AA3;
+  --ambient-top:#ECECEF;
+  --grid-dot:rgba(0,0,0,.05);
+  --dashed:rgba(0,0,0,.14);
+  --theme-shadow:0 10px 26px rgba(30,30,40,.12);
+  --auth-bg:radial-gradient(120% 90% at 50% 32%,#E9E9EE 0%,#F4F4F6 62%);
+  --card-hi:rgba(255,255,255,0);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{
+  font-family:'Inter',system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  background:var(--bg);color:var(--text);
+  transition:background .3s ease,color .3s ease;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+a{text-decoration:none;color:inherit}
+input{font-family:inherit}
+
+/* ============ 全屏左右分栏 5:7 ============ */
+.page{display:grid;grid-template-columns:5fr 7fr;min-height:100vh}
+
+/* 主题切换（右上角固定：文字标签 + 按钮） */
+.theme-toggle{
+  position:fixed;top:18px;right:20px;z-index:100;
+  display:flex;align-items:center;gap:10px;
+}
+.theme-label{
+  font-size:12px;color:var(--dim);white-space:nowrap;
+  background:var(--card);padding:5px 10px;border-radius:8px;
+  box-shadow:var(--theme-shadow);
+}
+.theme-btn{
+  width:36px;height:36px;border-radius:10px;position:relative;flex:none;
+  background:var(--card);color:var(--dim);font-size:16px;
+  display:grid;place-items:center;
+  box-shadow:var(--theme-shadow);transition:background .2s,color .2s;
+}
+.theme-btn:hover{color:var(--text);background:var(--inner)}
+/* 语言下拉（右上角，位于主题按钮左侧） */
+.lang-box{position:relative}
+.lang-menu{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:110;min-width:128px;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px;
+  box-shadow:var(--theme-shadow);
+  opacity:0;pointer-events:none;transform:translateY(-6px);transition:.18s;
+}
+.lang-menu.open{opacity:1;pointer-events:auto;transform:none}
+.lang-opt{
+  width:100%;text-align:left;background:none;border:none;color:var(--dim);
+  font-size:13px;padding:7px 10px;border-radius:7px;cursor:pointer;font-family:inherit;
+}
+.lang-opt:hover{background:var(--inner);color:var(--text)}
+.lang-opt.active{color:var(--accent);font-weight:600}
+.theme-ico{line-height:1}
+/* 悬浮文字提示（与主系统 nav tooltip 同风格，气泡在按钮下方，避免遮挡左侧标签） */
+.theme-tip{
+  position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  background:#232329;color:#fff;font-size:12px;padding:4px 9px;border-radius:6px;
+  white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s;
+  box-shadow:0 4px 12px rgba(0,0,0,.4);
+}
+.theme-btn:hover .theme-tip,
+.theme-btn:focus-visible .theme-tip{opacity:1}
+
+/* ============ 左侧品牌区 ============ */
+.brand{
+  position:relative;overflow:hidden;
+  padding:46px 56px 40px;
+  display:flex;flex-direction:column;
+  background:linear-gradient(180deg,var(--ambient-top),var(--bg) 38%);
+}
+.brand-bg{
+  position:absolute;inset:0;pointer-events:none;will-change:transform;
+  background-image:radial-gradient(var(--grid-dot) 1px,transparent 1px);
+  background-size:32px 32px;
+}
+.brand>*{position:relative}
+
+/* A. 顶部品牌区 */
+.brand-head{display:flex;align-items:center;gap:14px;flex:none}
+.logo{
+  width:40px;height:40px;border-radius:12px;flex:none;
+  background:var(--accent);display:grid;place-items:center;
+  box-shadow:0 6px 16px rgba(232,84,47,.35);
+}
+.logo svg{width:24px;height:24px}
+.brand-name{font-size:20px;font-weight:600;letter-spacing:.2px;line-height:1.2}
+.brand-slogan{font-size:12px;color:var(--dim);margin-top:4px}
+
+/* B. 中央动态演示区 */
+.demo{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:12px;min-height:0}
+.demo-win{
+  background:var(--card);border-radius:var(--radius);padding:10px;
+  width:min(100%,560px);margin:0 auto;
+}
+.demo-stage{
+  position:relative;background:#000;aspect-ratio:16/10;border-radius:8px;overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
+}
+.demo-rec{
+  position:absolute;top:10px;left:12px;z-index:3;
+  display:flex;align-items:center;gap:6px;
+  font-size:11px;color:#fff;font-weight:600;letter-spacing:1px;
+}
+.demo-rec i{width:8px;height:8px;border-radius:50%;background:var(--red);animation:recBlink 1s infinite}
+@keyframes recBlink{0%,100%{opacity:1}50%{opacity:0}}
+/* 扫描线：橙色光带自上而下循环 */
+.demo-scan{
+  position:absolute;left:0;right:0;height:56px;z-index:1;pointer-events:none;
+  background:linear-gradient(to bottom,transparent,rgba(232,84,47,.08),transparent);
+  animation:scan 3.6s linear infinite;
+}
+@keyframes scan{from{top:-60px}to{top:100%}}
+/* 传感器噪点（feTurbulence 生成的 film grain） */
+.demo-grain{
+  position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.55;
+  background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='120'%20height='120'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.85'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='matrix'%20values='0%200%200%200%201%200%200%200%200%201%200%200%200%200%201%200%200%200%200%200.07%200'/%3E%3C/filter%3E%3Crect%20width='120'%20height='120'%20filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* 设备铭牌 */
+.demo-cam{
+  position:absolute;left:12px;bottom:8px;z-index:3;
+  font-family:var(--mono);font-size:9px;letter-spacing:.6px;
+  color:rgba(255,255,255,.38);
+}
+.demo-hud{
+  position:absolute;right:12px;bottom:8px;z-index:3;
+  font-family:var(--mono);font-size:11px;color:rgba(255,255,255,.5);
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;
+}
+.demo-emoji{
+  position:absolute;font-size:24px;opacity:.32;pointer-events:none;z-index:1;
+  filter:blur(.3px);
+}
+.demo-emoji.a{animation:driftA linear infinite}
+.demo-emoji.b{animation:driftB linear infinite}
+@keyframes driftA{
+  0%,100%{transform:translate(0,0) rotate(0)}
+  33%{transform:translate(16px,-22px) rotate(10deg)}
+  66%{transform:translate(-12px,10px) rotate(-8deg)}
+}
+@keyframes driftB{
+  0%,100%{transform:translate(0,0) rotate(0)}
+  40%{transform:translate(-18px,-14px) rotate(-9deg)}
+  75%{transform:translate(10px,-6px) rotate(6deg)}
+}
+.dbox{
+  position:absolute;z-index:2;border:1.5px solid var(--green);border-radius:3px;
+  will-change:left,top,width,height;
+  box-shadow:0 0 0 1px rgba(61,220,132,.08),0 0 14px rgba(61,220,132,.18);
+  transition:opacity .4s ease;
+}
+.dbox.ghost{opacity:0;animation:ghostIn .45s ease forwards}
+@keyframes ghostIn{to{opacity:1}}
+.dbox.dead{opacity:0}
+.dbox-label{
+  position:absolute;top:-18px;left:-1.5px;
+  font-family:var(--mono);font-size:10px;color:var(--green);
+  background:rgba(61,220,132,.15);padding:1px 5px;border-radius:4px 4px 4px 0;
+  white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.demo-cap{text-align:center;font-size:11px;color:var(--dim)}
+
+/* C. 底部数据亮点 */
+.brand-metrics{display:flex;align-items:center;flex:none;margin-top:34px}
+.brand-metrics .m{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.brand-metrics .m b{
+  display:flex;align-items:baseline;
+  font-size:22px;font-weight:600;font-family:var(--mono);
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;white-space:nowrap;
+}
+.brand-metrics .m b .u{font-size:12px;color:var(--dim);font-weight:500;margin-left:1px}
+.brand-metrics .m b .lt{font-size:15px;color:var(--dim);font-weight:600;margin-right:2px}
+.brand-metrics .m span{font-size:11px;color:var(--dim);white-space:nowrap}
+.brand-metrics .vl{width:1px;height:36px;background:var(--line);margin:0 18px;flex:none}
+
+/* D. 版权 */
+.brand-copy{flex:none;font-size:10px;color:var(--dim);margin-top:30px}
+
+/* ============ 右侧表单区 ============ */
+.auth{
+  display:flex;align-items:center;justify-content:center;
+  padding:52px 32px 44px;   /* 上重下轻：视觉重心略高于几何中心 */
+  background:var(--auth-bg);
+}
+.auth-wrap{position:relative;width:100%;max-width:420px}
+.auth-wrap>*{position:relative;z-index:1}
+/* 卡片后方橙色聚光晕（舞台聚光灯） */
+.auth-wrap::before{
+  content:'';position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:0;
+  width:124%;aspect-ratio:1/1.15;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(232,84,47,.06),transparent 70%);
+}
+
+/* E. 登录/注册 Tab */
+.tabs{position:relative;display:flex;margin-bottom:24px}
+.tab{
+  flex:1;font-size:16px;color:var(--dim);text-align:center;
+  padding:6px 0 14px;transition:color .25s;
+}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--text);font-weight:600}
+.tab-ind{
+  position:absolute;bottom:0;left:0;width:24px;height:2px;border-radius:1px;
+  background:var(--accent);transition:left .3s cubic-bezier(.4,0,.2,1);
+}
+
+/* F. 表单卡片 */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:32px;overflow:hidden;
+  box-shadow:inset 0 1px 0 var(--card-hi);
+  animation:cardIn .5s ease-out .1s both;
+}
+@keyframes cardIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.panel{display:none}
+.panel.active{display:block;animation:panelIn .35s ease}
+@keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Tab 下方案文提示（随 Tab 切换联动） */
+.auth-hint{font-size:13px;color:var(--dim);margin-bottom:18px}
+.auth-hint.hint-in{animation:hintIn .35s ease}
+@keyframes hintIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* 安全徽章 */
+.secure{
+  display:flex;align-items:center;justify-content:center;gap:5px;
+  font-size:11px;color:var(--dimmer);margin-top:16px;
+}
+.secure svg{width:11px;height:11px;flex:none}
+
+/* 输入框 */
+.field{margin-bottom:16px}
+.inp{position:relative}
+.inp .ico{
+  position:absolute;left:15px;top:50%;transform:translateY(-50%);
+  width:16px;height:16px;color:var(--dim);pointer-events:none;
+  transition:color .2s;
+}
+.inp .ico svg{width:16px;height:16px;display:block}
+.inp input{
+  width:100%;height:48px;background:var(--inner);border-radius:10px;
+  border:1px solid transparent;padding:0 16px 0 46px;
+  color:var(--text);font-size:14px;outline:none;transition:.25s;
+}
+.inp.has-eye input{padding:0 46px}
+.inp input::placeholder{color:var(--dim)}
+.inp:focus-within .ico{color:var(--accent)}
+.inp.hasval .ico{color:var(--accent)}
+.inp input:focus{
+  border-color:rgba(232,84,47,.5);
+  background:var(--inner-hover);
+  box-shadow:0 0 0 3px rgba(232,84,47,.1);
+}
+.pwd-eye{
+  position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  width:20px;height:20px;display:grid;place-items:center;
+  color:var(--dim);transition:color .2s;
+}
+.pwd-eye svg{width:18px;height:18px;display:block}
+.pwd-eye:hover{color:var(--text)}
+.inp:focus-within .pwd-eye{color:#B9B9C2}
+
+/* 错误状态 */
+.field.err .inp input{border-color:var(--red);box-shadow:0 0 0 3px rgba(255,77,79,.1)}
+.field.err .ico{color:var(--red)}
+.field.err .inp input:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(255,77,79,.1)}
+.hint{display:none;color:var(--red);font-size:12px;margin:6px 2px 0}
+.field.err .hint{display:block}
+.shake{animation:shake .4s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+/* 记住我 + 忘记密码 */
+.row{display:flex;align-items:center;justify-content:space-between;margin:2px 0 20px}
+.check{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);cursor:pointer;user-select:none}
+.check input{display:none}
+.check span{
+  width:16px;height:16px;border-radius:4px;flex:none;position:relative;
+  background:var(--inner);border:1px solid var(--line);transition:.2s;
+}
+.check input:checked+span{background:var(--accent);border-color:var(--accent)}
+.check input:checked+span::after{
+  content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;
+  border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+.check i{font-style:normal}
+.check a{color:var(--accent)}
+.check a:hover{text-decoration:underline}
+.forget{font-size:13px;color:var(--accent)}
+.forget:hover{text-decoration:underline}
+
+/* 主按钮 */
+.btn.primary{
+  position:relative;overflow:hidden;width:100%;height:48px;border-radius:10px;
+  background:linear-gradient(135deg,#E8542F,#FF6B4A);color:#fff;
+  font-size:15px;font-weight:600;letter-spacing:2px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px rgba(232,84,47,.18);
+  transition:filter .2s,transform .2s,box-shadow .2s,background .3s;
+}
+.btn.primary:hover{filter:brightness(1.1);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 24px rgba(232,84,47,.3)}
+.btn.primary:active{transform:translateY(0);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 12px rgba(232,84,47,.25)}
+.btn-text{position:relative;z-index:3}
+.btn.primary.loading .btn-text{opacity:0}
+.btn.primary .dots{
+  position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;gap:6px;
+}
+.btn.primary.loading .dots{display:flex}
+.dots i{width:7px;height:7px;border-radius:50%;background:#fff;animation:dotJump 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}
+.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dotJump{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-5px);opacity:1}}
+.btn.primary.success{background:var(--green);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 24px rgba(61,220,132,.3)}
+.btn.primary.success:hover{filter:brightness(1.05);transform:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 24px rgba(61,220,132,.3)}
+
+/* 密码强度 */
+.strength{display:none;margin-top:8px}
+.strength.show{display:block}
+.strength-bar{display:flex;gap:4px}
+.strength-bar i{flex:1;height:3px;border-radius:2px;background:var(--inner);transition:background .3s,box-shadow .3s}
+.strength-text{font-size:11px;color:var(--dim);margin-top:4px}
+.strength.lv1 .strength-bar i:nth-child(-n+1){background:var(--red);box-shadow:0 0 6px rgba(255,77,79,.45)}
+.strength.lv2 .strength-bar i:nth-child(-n+2){background:var(--yellow);box-shadow:0 0 6px rgba(245,184,65,.45)}
+.strength.lv3 .strength-bar i:nth-child(-n+3){background:var(--green);box-shadow:0 0 6px rgba(61,220,132,.45)}
+.strength.lv1 .strength-text{color:var(--red)}
+.strength.lv2 .strength-text{color:var(--yellow)}
+.strength.lv3 .strength-text{color:var(--green)}
+
+/* G. 表单下方辅助文字 */
+.switch-link{text-align:center;font-size:13px;color:var(--dim);margin-top:22px}
+.switch-link a{color:var(--accent);cursor:pointer;margin-left:6px}
+.switch-link a:hover{text-decoration:underline}
+
+/* H. 游客入口 */
+.guest{
+  position:relative;overflow:hidden;width:100%;height:46px;border-radius:10px;margin-top:24px;
+  background:transparent;border:1px dashed var(--dashed);
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  color:var(--dim);font-size:14px;transition:border-color .25s,color .25s,background .25s;
+  opacity:0;animation:fadeInUp .6s ease .6s forwards;
+}
+.guest svg{width:16px;height:16px;color:var(--dim);transition:color .25s,transform .25s}
+.guest span{transition:transform .25s}
+.guest:hover{border-color:rgba(232,84,47,.4);color:var(--accent);background:rgba(232,84,47,.04)}
+.guest:hover svg{color:var(--accent);transform:translateX(3px)}
+.guest:hover span{transform:translateX(2px)}
+
+/* I. 游客补充说明 */
+.guest-note{text-align:center;font-size:11px;color:var(--dimmer);margin-top:8px}
+
+/* 按钮涟漪 */
+.ripple{
+  position:absolute;border-radius:50%;pointer-events:none;z-index:2;
+  background:rgba(255,255,255,.4);transform:scale(0);animation:ripple .6s ease-out forwards;
+}
+@keyframes ripple{to{transform:scale(2.6);opacity:0}}
+
+/* J. 页面加载动画 */
+.brand-head,.demo,.brand-metrics,.brand-copy{opacity:0;animation:fadeInUp .7s ease forwards}
+.demo{animation-delay:.1s}
+.brand-metrics{animation-delay:.2s}
+.brand-copy{animation-delay:.3s}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+/* ============ 响应式 ============ */
+@media (max-width:960px){
+  .page{grid-template-columns:1fr}
+  .brand{display:none}
+  .auth{padding:40px 20px}
+}
+@media (max-height:740px){
+  .brand{padding:28px 44px 26px}
+  .demo-win{width:min(100%,440px)}
+  .demo-emoji{font-size:20px}
+  .brand-metrics{margin-top:24px}
+  .brand-metrics .m b{font-size:19px}
+  .brand-copy{margin-top:20px}
+  .dbox-label{top:-16px}
+}
+</style>
+</head>
+<body>
+
+<div class="theme-toggle" id="themeToggleWrap">
+  <span class="theme-label" data-i18n="login.themeLabel">主题模式切换</span>
+  <div class="lang-box" id="langBox">
+    <button class="theme-btn" id="langToggle" aria-label="切换语言" data-i18n-t="shell.langChoose">
+      <span class="theme-tip" data-i18n="shell.langChoose">选择语言</span>
+      <span data-i18n="shell.langCurrent">中文</span>
+    </button>
+    <div class="lang-menu" id="langMenu">
+      <button type="button" class="lang-opt" data-lang="zh">中文</button>
+      <button type="button" class="lang-opt" data-lang="en">English</button>
+    </div>
+  </div>
+  <button class="theme-btn" id="themeToggle" aria-label="切换浅色模式" data-i18n-t="login.themeTip.light">
+    <span class="theme-tip" id="themeTip">切换浅色模式</span>
+    <span class="theme-ico">🌙</span>
+  </button>
+</div>
+
+<div class="page">
+
+  <!-- ======================= 左侧 5 列 · 品牌展示区 ======================= -->
+  <section class="brand">
+    <div class="brand-bg" id="dotGrid"></div>
+
+    <!-- A. 顶部品牌区 -->
+    <header class="brand-head">
+      <div class="logo" title="WasteVision AI">
+        <!-- 回收箭头 + 眼睛（AI 视觉识别） -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.87 6.86 A8 8 0 0 1 19.52 9.26"/>
+          <path d="M19.52 9.26 L17.53 7.59 M19.52 9.26 L19.97 6.70"/>
+          <path d="M19.52 14.74 A8 8 0 0 1 5.87 17.14"/>
+          <path d="M5.87 17.14 L8.31 18.03 M5.87 17.14 L6.32 19.70"/>
+          <ellipse cx="11.8" cy="12.2" rx="4.7" ry="3"/>
+          <circle cx="11.8" cy="12.2" r="1.4" fill="#fff" stroke="none"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">WasteVision AI</div>
+        <div class="brand-slogan" data-i18n="login.slogan">智能垃圾分类 · 边缘推理 · 实时决策</div>
+      </div>
+    </header>
+
+    <!-- B. 中央动态演示区 -->
+    <div class="demo">
+      <div class="demo-win">
+        <div class="demo-stage" id="demoStage">
+          <div class="demo-scan"></div>
+          <div class="demo-grain"></div>
+          <div class="demo-rec"><i></i>REC</div>
+          <div class="demo-emoji a" style="left:8%;top:14%;animation-duration:9s;animation-delay:0s">🥤</div>
+          <div class="demo-emoji b" style="left:68%;top:10%;animation-duration:13s;animation-delay:1.2s">🍌</div>
+          <div class="demo-emoji a" style="left:20%;top:62%;animation-duration:11s;animation-delay:.6s">🔋</div>
+          <div class="demo-emoji b" style="left:74%;top:58%;animation-duration:15s;animation-delay:2s">📦</div>
+          <div class="demo-cam" data-i18n="login.cam">EDGE-CAM 01 · 1080p · 实时</div>
+          <div class="demo-hud" id="demoHud">FPS: 32 | Latency: 28ms</div>
+          <!-- 检测框由 JS 动态插入 -->
+        </div>
+      </div>
+      <div class="demo-cap" data-i18n="login.cap">实时推理演示 · YOLOv8n</div>
+    </div>
+
+    <!-- C. 底部数据亮点 -->
+    <div class="brand-metrics">
+      <div class="m"><b><span id="mCount">0</span><span class="u">K+</span></b><span data-i18n="login.m.count">累计识别次数</span></div>
+      <div class="vl"></div>
+      <div class="m"><b><span id="mConf">0</span><span class="u">%</span></b><span data-i18n="login.m.conf">平均准确率</span></div>
+      <div class="vl"></div>
+      <div class="m"><b><span class="lt">&lt;</span><span id="mLat">0</span><span class="u">ms</span></b><span data-i18n="login.m.lat">边缘推理延迟</span></div>
+    </div>
+
+    <!-- D. 版权 -->
+    <div class="brand-copy">© 2025 WasteVision AI · Powered by Edge Computing</div>
+  </section>
+
+  <!-- ======================= 右侧 7 列 · 表单区 ======================= -->
+  <section class="auth">
+    <div class="auth-wrap">
+
+      <!-- E. 登录 / 注册 Tab -->
+      <div class="tabs" id="tabs">
+        <button type="button" class="tab active" data-tab="login" data-i18n="login.tab.login">登录</button>
+        <button type="button" class="tab" data-tab="register" data-i18n="login.tab.register">注册</button>
+        <span class="tab-ind" id="tabInd"></span>
+      </div>
+
+      <!-- F. 表单卡片 -->
+      <div class="card">
+        <div class="auth-hint hint-in" id="authHint" data-i18n="login.hint.login">欢迎回来，请登录您的账号</div>
+
+        <!-- ======= 登录表单 ======= -->
+        <form class="panel active" id="loginPanel" novalidate>
+          <div class="field" id="f-login-account">
+            <div class="inp">
+              <i class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></i>
+              <input type="text" id="loginAccount" placeholder="请输入账号" autocomplete="username" spellcheck="false" data-i18n-ph="login.acctPh">
+            </div>
+            <div class="hint"></div>
+          </div>
+          <div class="field" id="f-login-pwd">
+            <div class="inp has-eye">
+              <i class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></i>
+              <input type="password" id="loginPwd" placeholder="请输入密码" autocomplete="current-password" data-i18n-ph="login.pwdPh">
+              <button type="button" class="pwd-eye" id="loginEye" tabindex="-1" title="显示/隐藏密码" data-i18n-t="login.eyeTip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
+            <div class="hint"></div>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="loginRemember"><span></span><span data-i18n="login.remember">记住我</span></label>
+            <a class="forget" href="javascript:void(0)" onclick="console.log('跳转: /password/reset')" data-i18n="login.forget">忘记密码？</a>
+          </div>
+          <button type="submit" class="btn primary" id="loginBtn">
+            <span class="btn-text" data-i18n="login.loginBtn">登 录</span>
+            <span class="dots"><i></i><i></i><i></i></span>
+          </button>
+        </form>
+
+        <!-- ======= 注册表单 ======= -->
+        <form class="panel" id="registerPanel" novalidate>
+          <div class="field" id="f-reg-name">
+            <div class="inp">
+              <i class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></i>
+              <input type="text" id="regName" placeholder="请输入用户名" autocomplete="username" spellcheck="false" data-i18n-ph="login.namePh">
+            </div>
+            <div class="hint"></div>
+          </div>
+          <div class="field" id="f-reg-pwd">
+            <div class="inp has-eye">
+              <i class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></i>
+              <input type="password" id="regPwd" placeholder="请输入密码" autocomplete="new-password" data-i18n-ph="login.pwdPh">
+              <button type="button" class="pwd-eye" id="regEye" tabindex="-1" title="显示/隐藏密码" data-i18n-t="login.eyeTip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
+            <div class="strength" id="pwdStrength">
+              <div class="strength-bar"><i></i><i></i><i></i></div>
+              <div class="strength-text"></div>
+            </div>
+            <div class="hint"></div>
+          </div>
+          <div class="field" id="f-reg-pwd2">
+            <div class="inp has-eye">
+              <i class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></i>
+              <input type="password" id="regPwd2" placeholder="请确认密码" autocomplete="new-password" data-i18n-ph="login.pwdConfirmPh">
+              <button type="button" class="pwd-eye" id="regEye2" tabindex="-1" title="显示/隐藏密码" data-i18n-t="login.eyeTip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+            </div>
+            <div class="hint"></div>
+          </div>
+          <div class="field" id="f-reg-terms" style="margin-bottom:20px">
+            <label class="check check-terms"><input type="checkbox" id="regTerms"><span></span><i><span data-i18n="login.termsPre">我已阅读并同意</span><a href="javascript:void(0)" onclick="console.log('跳转: /terms')"><span data-i18n="login.termsLink1">《用户协议》</span></a><span data-i18n="login.termsAnd">和</span><a href="javascript:void(0)" onclick="console.log('跳转: /privacy')"><span data-i18n="login.termsLink2">《隐私政策》</span></a></i></label>
+            <div class="hint"></div>
+          </div>
+          <button type="submit" class="btn primary" id="regBtn">
+            <span class="btn-text" data-i18n="login.regBtn">注 册</span>
+            <span class="dots"><i></i><i></i><i></i></span>
+          </button>
+        </form>
+
+        <!-- 安全徽章 -->
+        <div class="secure">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span data-i18n="login.secure">数据加密传输</span>
+        </div>
+      </div>
+
+      <!-- G. 表单下方辅助文字 -->
+      <div class="switch-link" id="switchLink">还没有账号？<a data-switch="register">立即注册</a></div>
+
+      <!-- H. 游客模式入口 -->
+      <button type="button" class="guest" id="guestBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span data-i18n="login.guest">以游客身份体验</span>
+      </button>
+
+      <!-- I. 游客补充说明 -->
+      <div class="guest-note" data-i18n="login.guestNote">↗ 无需注册即可浏览公开数据与模型指标</div>
+    </div>
+  </section>
+</div>
+
+<script src="_i18n.js"></script>
+<script>
+(function(){
+'use strict';
+
+const t = I18N.t.bind(I18N);   // 动态文本翻译
+
+/* =====================================================================
+   工具函数
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* =====================================================================
+   B. 实时检测演示（requestAnimationFrame 驱动绿色检测框 + 性能字幕）
+   ===================================================================== */
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const GHOST_CLASSES = ['plastic', 'glass', 'paper', 'metal', 'textile', 'battery'];
+const boxDefs = [
+  { name:'plastic', conf:.94, base:{x:.14, y:.16}, amp:{x:.26, y:.22}, freq:{x:.55, y:.80}, phase:{x:.4, y:1.7}, w:.20, h:.26 },
+  { name:'organic', conf:.87, base:{x:.58, y:.48}, amp:{x:.24, y:.18}, freq:{x:.90, y:1.15}, phase:{x:.7, y:.3}, w:.22, h:.24 },
+];
+function startDemo(){
+  const stage = $('demoStage');
+  const boxes = boxDefs.map(d => {
+    const el = document.createElement('div');
+    el.className = 'dbox';
+    el.innerHTML = '<span class="dbox-label"></span>';
+    el.querySelector('.dbox-label').textContent = `${d.name} ${d.conf.toFixed(2)}`;
+    stage.appendChild(el);
+    return { ...d, el };
+  });
+  const hud = $('demoHud');
+  let fps = 32, lat = 28, last = 0;
+  let ghost = null, nextGhostAt = 3200, t0 = performance.now();
+  function loop(ts){
+    const t = ts / 1000;
+    // 2 个常驻检测框：正弦轨迹 + 置信度轻微波动
+    for (const b of boxes){
+      const x = clamp(b.base.x + b.amp.x * Math.sin(t * 2 * Math.PI * b.freq.x + b.phase.x), .03, .72);
+      const y = clamp(b.base.y + b.amp.y * Math.sin(t * 2 * Math.PI * b.freq.y + b.phase.y), .09, .58);
+      b.el.style.left   = (x * 100) + '%';
+      b.el.style.top    = (y * 100) + '%';
+      b.el.style.width  = (b.w * 100) + '%';
+      b.el.style.height = (b.h * 100) + '%';
+      if (Math.random() < 0.025){
+        b.conf = clamp(b.conf + (Math.random() * .04 - .02), .80, .97);
+        b.el.querySelector('.dbox-label').textContent = `${b.name} ${b.conf.toFixed(2)}`;
+      }
+    }
+    // 性能字幕轻微波动
+    if (ts - last > 900){
+      fps = Math.max(28, Math.min(36, Math.round(fps + (Math.random() * 3 - 1.5))));
+      lat = Math.max(23, Math.min(34, Math.round(lat + (Math.random() * 4 - 2))));
+      hud.textContent = `FPS: ${fps} | Latency: ${lat}ms`;
+      last = ts;
+    }
+    // 偶发闪现第 3 个目标：淡入 → 停留 → 淡出
+    if (!ghost && ts - t0 > nextGhostAt){
+      const el = document.createElement('div');
+      el.className = 'dbox ghost';
+      el.innerHTML = '<span class="dbox-label"></span>';
+      el.style.left   = (8 + Math.random() * 60) + '%';
+      el.style.top    = (14 + Math.random() * 40) + '%';
+      el.style.width  = (15 + Math.random() * 8) + '%';
+      el.style.height = (18 + Math.random() * 10) + '%';
+      const cls = pick(GHOST_CLASSES);
+      el.querySelector('.dbox-label').textContent = `${cls} ${(0.82 + Math.random() * .14).toFixed(2)}`;
+      stage.appendChild(el);
+      ghost = { el, born: ts, life: 2600 };
+      nextGhostAt += 4200 + Math.random() * 2600;
+    } else if (ghost && ts - ghost.born > ghost.life){
+      const el = ghost.el;
+      el.classList.add('dead');
+      setTimeout(() => el.remove(), 420);
+      ghost = null;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* =====================================================================
+   N. 背景网格点阵视差（max 4px）
+   ===================================================================== */
+const grid = $('dotGrid');
+document.addEventListener('mousemove', e => {
+  const dx = clamp((e.clientX / innerWidth - .5) * 8, -4, 4);
+  const dy = clamp((e.clientY / innerHeight - .5) * 8, -4, 4);
+  grid.style.transform = `translate(${dx}px, ${dy}px)`;
+});
+
+/* =====================================================================
+   输入框交互：聚焦/输入时图标变橙，输入清除错误状态
+   ===================================================================== */
+document.querySelectorAll('.inp input').forEach(inp => {
+  inp.addEventListener('input', () => {
+    inp.closest('.inp').classList.toggle('hasval', inp.value.length > 0);
+    inp.closest('.field').classList.remove('err');
+  });
+});
+
+/* 密码显示/隐藏（眼睛按钮） */
+function bindEye(btnId, inputId, swapBtnId){
+  const btn = $(btnId), inp = $(inputId);
+  btn.addEventListener('click', () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.innerHTML = show
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.6 9.6 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.8 3.6"/><path d="M6.6 6.6A16 16 0 0 0 2.5 12S6 19 12 19a9.6 9.6 0 0 0 3.2-.5"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  });
+}
+bindEye('loginEye', 'loginPwd');
+bindEye('regEye',  'regPwd');
+bindEye('regEye2', 'regPwd2');
+
+/* =====================================================================
+   密码强度指示（弱=红1段 / 中=黄2段 / 强=绿3段）
+   ===================================================================== */
+function scorePwd(v){
+  if (!v) return 0;
+  let pts = 0;
+  if (v.length >= 8) pts++;
+  if (v.length >= 10) pts++;
+  if (/[a-z]/.test(v) && /[A-Z]/.test(v)) pts++;
+  if (/\d/.test(v)) pts++;
+  if (/[^a-zA-Z0-9]/.test(v)) pts++;
+  return pts >= 5 ? 3 : pts >= 3 ? 2 : pts >= 1 ? 1 : 0;
+}
+const PWD_KEY = ['', 'weak', 'mid', 'strong'];
+$('regPwd').addEventListener('input', e => {
+  const wrap = $('pwdStrength'), v = e.target.value;
+  if (!v){ wrap.className = 'strength'; wrap.querySelector('.strength-text').textContent = ''; return; }
+  const lv = scorePwd(v);
+  wrap.className = 'strength show lv' + lv;
+  wrap.querySelector('.strength-text').textContent = t('login.pwd.' + PWD_KEY[lv]);
+});
+
+/* =====================================================================
+   表单校验
+   ===================================================================== */
+function fieldOf(el){ return el.closest('.field'); }
+function setErr(field, msg){ field.classList.add('err'); field.querySelector('.hint').textContent = msg; }
+function clearErr(field){ field.classList.remove('err'); }
+function shake(el){
+  el.classList.remove('shake');
+  void el.offsetWidth;   // 重触发动画
+  el.classList.add('shake');
+  el.addEventListener('animationend', () => el.classList.remove('shake'), { once:true });
+}
+
+/* =====================================================================
+   登录流程
+   ===================================================================== */
+$('loginPanel').addEventListener('submit', e => {
+  e.preventDefault();
+  const accountEl = $('loginAccount'), pwdEl = $('loginPwd');
+  const af = fieldOf(accountEl), pf = fieldOf(pwdEl);
+  clearErr(af); clearErr(pf);
+  const v = accountEl.value.trim(), p = pwdEl.value;
+  let ok = true;
+  if (!v){ setErr(af, t('login.err.needAccount')); shake(af); ok = false; }
+  if (!p){ setErr(pf, t('login.err.needPwd')); shake(pf); ok = false; }
+  if (!ok) return;
+
+  /* 账号校验：仅接受本次注册的账号（wv_regs，纯前端演示） */
+  const regs = {};
+  try{ Object.assign(regs, JSON.parse(localStorage.getItem('wv_regs') || '{}')); }catch(e){}
+  if (regs[v] !== p){
+    setErr(af, t('login.err.badCred')); shake(af);
+    setErr(pf, t('login.err.badCred')); shake(pf);
+    return;
+  }
+
+  const btn = $('loginBtn');
+  if (btn.classList.contains('loading')) return;
+  btn.classList.add('loading');
+  setTimeout(() => {                     // 模拟请求 1.2s
+    btn.classList.remove('loading');
+    btn.classList.add('success');
+    btn.querySelector('.btn-text').textContent = t('login.success.login');
+    setTimeout(enterMain, 900);          // 短暂停留后进入主系统
+  }, 1200);
+});
+
+/* =====================================================================
+   注册流程
+   ===================================================================== */
+$('registerPanel').addEventListener('submit', e => {
+  e.preventDefault();
+  const nameEl = $('regName');
+  const pwdEl = $('regPwd'), pwd2El = $('regPwd2');
+  const nf = fieldOf(nameEl), pf = fieldOf(pwdEl), p2f = fieldOf(pwd2El);
+  const tf = $('f-reg-terms');
+  [nf, pf, p2f, tf].forEach(clearErr);
+  const name = nameEl.value.trim();
+  const p1 = pwdEl.value, p2 = pwd2El.value;
+  let ok = true;
+  if (name.length < 2){ setErr(nf, t('login.err.nameShort')); shake(nf); ok = false; }
+  if (!p1){ setErr(pf, t('login.err.needPwd')); shake(pf); ok = false; }
+  else if (p1.length < 8){ setErr(pf, t('login.err.pwdShort')); shake(pf); ok = false; }
+  if (!p2){ setErr(p2f, t('login.err.needConfirm')); shake(p2f); ok = false; }
+  else if (p2 !== p1){ setErr(p2f, t('login.err.pwdMismatch')); shake(p2f); ok = false; }
+  if (!$('regTerms').checked){ setErr(tf, t('login.err.terms')); shake(tf); ok = false; }
+  if (!ok) return;
+
+  const btn = $('regBtn');
+  if (btn.classList.contains('loading')) return;
+  btn.classList.add('loading');
+  setTimeout(() => {
+    btn.classList.remove('loading');
+    btn.classList.add('success');
+    btn.querySelector('.btn-text').textContent = t('login.success.register');
+    setTimeout(() => {                    // 1.5s 后自动切回登录 Tab
+      try{                               // 保存演示注册账号，登录校验可用（纯前端）
+        const regs = JSON.parse(localStorage.getItem('wv_regs') || '{}');
+        regs[name] = p1;
+        localStorage.setItem('wv_regs', JSON.stringify(regs));
+      }catch(e){}
+      $('loginAccount').value = name;     // 预填账号，方便直接登录
+      resetRegister();
+      switchTab('login');
+      btn.classList.remove('success');
+      btn.querySelector('.btn-text').textContent = t('login.regBtn');
+    }, 1500);
+  }, 1200);
+});
+
+function resetRegister(){
+  ['regName', 'regPwd', 'regPwd2'].forEach(id => $(id).value = '');
+  ['f-reg-name', 'f-reg-pwd', 'f-reg-pwd2', 'f-reg-terms'].forEach(id => $(id).classList.remove('err'));
+  $('regTerms').checked = false;
+  const st = $('pwdStrength');
+  st.className = 'strength';
+  st.querySelector('.strength-text').textContent = '';
+}
+
+/* =====================================================================
+   Tab 切换（滑动指示条 + 面板过渡 + 辅助文字联动）
+   ===================================================================== */
+function placeInd(){
+  const wrap = $('tabs');
+  const active = wrap.querySelector('.tab.active');
+  const ar = active.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  $('tabInd').style.left = (ar.left - wr.left + (ar.width - 24) / 2) + 'px';
+}
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  $('loginPanel').classList.toggle('active', name === 'login');
+  $('registerPanel').classList.toggle('active', name === 'register');
+  $('switchLink').innerHTML = name === 'login'
+    ? t('login.switch.toReg')
+    : t('login.switch.toLogin');
+  // 顶部文案联动 + 重触发淡入
+  const hint = $('authHint');
+  hint.textContent = name === 'login' ? t('login.hint.login') : t('login.hint.register');
+  hint.classList.remove('hint-in');
+  void hint.offsetWidth;
+  hint.classList.add('hint-in');
+  placeInd();
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+/* 辅助文字里的切换链接（事件委托，因为 innerHTML 动态刷新） */
+document.addEventListener('click', e => {
+  const sw = e.target.closest('[data-switch]');
+  if (sw) switchTab(sw.dataset.switch);
+});
+
+/* =====================================================================
+   L. 按钮涟漪效果
+   ===================================================================== */
+function ripple(e, btn){
+  const r = btn.getBoundingClientRect();
+  const d = Math.max(btn.offsetWidth, btn.offsetHeight) * 1.2;
+  const s = document.createElement('span');
+  s.className = 'ripple';
+  s.style.width = s.style.height = d + 'px';
+  s.style.left = (e.clientX - r.left - d / 2) + 'px';
+  s.style.top  = (e.clientY - r.top  - d / 2) + 'px';
+  btn.appendChild(s);
+  setTimeout(() => s.remove(), 650);
+}
+document.querySelectorAll('.btn.primary, .guest').forEach(btn => {
+  btn.addEventListener('pointerdown', e => ripple(e, btn));
+});
+
+/* =====================================================================
+   H. 游客模式入口 / 登录成功 → 主系统首页（写入登录态 + 主题，与外壳联动）
+   ===================================================================== */
+function guestEnter(){ enterMain('guest'); }
+$('guestBtn').addEventListener('click', guestEnter);
+function enterMain(mode){
+  const guest = mode === 'guest';
+  try{
+    localStorage.setItem('wv_user', JSON.stringify({
+      mode: guest ? 'guest' : 'operator',
+      nickname: guest ? '游客' : '管理员',
+      letter: guest ? '客' : '管',
+      account: guest ? '' : (($('loginAccount').value.trim()) || ''),
+      loginAt: new Date().toISOString(),
+    }));
+  }catch(e){}
+  location.href = '首页.html';
+}
+
+/* =====================================================================
+   深浅色主题切换（与主系统保持一致，写入 localStorage 跨页同步）
+   ===================================================================== */
+$('themeToggle').addEventListener('click', () => {
+  const root = document.documentElement;
+  const toLight = root.getAttribute('data-theme') !== 'light';
+  root.setAttribute('data-theme', toLight ? 'light' : '');
+  try{ localStorage.setItem('wv_theme', toLight ? 'light' : 'dark'); }catch(e){}
+  $('themeToggle').querySelector('.theme-ico').textContent = toLight ? '☀️' : '🌙';
+  updateThemeText();
+});
+function updateThemeText(){
+  const light = document.documentElement.getAttribute('data-theme') === 'light';
+  const tip = light ? t('login.themeTip.dark') : t('login.themeTip.light');
+  $('themeTip').textContent = tip;
+  $('themeToggle').setAttribute('aria-label', tip);
+}
+
+/* =====================================================================
+   数据亮点 count-up 入场
+   ===================================================================== */
+function countUp(el, target, dur, decimals, formatter){
+  const t0 = performance.now();
+  (function step(now){
+    const p = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - p, 3);          // easeOutCubic
+    const v = target * e;
+    el.textContent = formatter ? formatter(v) : (decimals ? v.toFixed(decimals) : Math.round(v));
+    if (p < 1) requestAnimationFrame(step);
+  })(performance.now());
+}
+function startCountUp(){
+  setTimeout(() => {
+    countUp($('mCount'), 128, 1100, 0, v => Math.round(v));
+    countUp($('mConf'), 97.2, 1300, 1, v => v.toFixed(1));
+    countUp($('mLat'),  30,  1000, 0, v => Math.round(v));
+  }, 600);   // 等左侧 fadeInUp 入场后再滚动数字
+}
+
+/* =====================================================================
+   初始化
+   ===================================================================== */
+/* =====================================================================
+   初始化：应用已保存主题（与主系统跨页联动）
+   ===================================================================== */
+(function(){
+  const theme = localStorage.getItem('wv_theme');
+  if (theme === 'light'){
+    document.documentElement.setAttribute('data-theme', 'light');
+    $('themeToggle').querySelector('.theme-ico').textContent = '☀️';
+  }
+  updateThemeText();
+})();
+
+/* =====================================================================
+   语言切换：右上角下拉选择 + 就地更新（authHint / switchLink / 主题提示）
+   ===================================================================== */
+document.addEventListener('click', e => {
+  const menu = document.getElementById('langMenu');
+  const lb = e.target.closest('#langToggle');
+  if (lb && menu){
+    e.stopPropagation();
+    menu.classList.toggle('open');
+    return;
+  }
+  const opt = e.target.closest('#langMenu [data-lang]');
+  if (opt && menu){
+    e.stopPropagation();
+    I18N.setLang(opt.dataset.lang);
+    menu.classList.remove('open');
+    return;
+  }
+  if (menu) menu.classList.remove('open');
+});
+function syncLangMenu(){
+  const menu = document.getElementById('langMenu');
+  if (!menu) return;
+  menu.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === I18N.lang));
+}
+function refreshLang(){
+  I18N.applyStatic();
+  const loginTab = $('#loginPanel').classList.contains('active');
+  $('#authHint').textContent = t(loginTab ? 'login.hint.login' : 'login.hint.register');
+  $('#switchLink').innerHTML = loginTab ? t('login.switch.toReg') : t('login.switch.toLogin');
+  updateThemeText();
+  syncLangMenu();
+  const rv = $('#regPwd').value;                    // 同步密码强度文本
+  if (rv){ const lv = scorePwd(rv); const wrap = $('pwdStrength'); wrap.className = 'strength show lv' + lv; wrap.querySelector('.strength-text').textContent = t('login.pwd.' + PWD_KEY[lv]); }
+}
+document.addEventListener('wv:lang', refreshLang);
+refreshLang();                                       // 初始即按已保存语言渲染（含 switchLink/authHint）
+
+placeInd();
+startDemo();
+startCountUp();
+
+})();
+</script>
+</body>
+</html>

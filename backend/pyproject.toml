@@ -1,0 +1,18 @@
+[project]
+name = "waste-classification-backend"
+version = "0.1.0"
+description = "AI 智能检测平台 · FastAPI 后端"
+requires-python = ">=3.12"
+
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "websockets>=12.0",
+    "python-multipart>=0.0.9",
+    "pydantic-settings>=2.4.0",
+]
+
+[tool.uv]
+# 模型推理依赖（torch / ultralytics / opencv 等）由 conda 环境 waste-yolo-gpu 管理，
+# 见 开发文档/依赖清单.txt；本清单仅覆盖 API 层，避免 uv 从 PyPI 解析 GPU 包。
+# 运行：uvicorn 必须单 worker（--workers 1），见 CLAUDE.md 后端约束。

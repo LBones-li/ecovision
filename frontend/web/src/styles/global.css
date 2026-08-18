@@ -1,0 +1,19 @@
+/* 全局基础样式（主题色一律走 AntD token，见 src/theme/index.ts） */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/* 登录卡片（AuthLayout 内居中） */
+.login-card {
+  width: 360px;
+}
+
+.login-card .ant-space-item {
+  width: 100%;
+}

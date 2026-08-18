@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="home.title">垃圾分类识别系统 · Dashboard</title>
+<!-- 主题预置 + 统一外壳样式 -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
+<link rel="stylesheet" href="_shell.css">
+<!--
+  ============================================================
+  垃圾分类识别系统 · 深色 Dashboard 首页
+  单文件交付：内联 CSS + JS，图表全部使用纯 Canvas 自绘
+  （不依赖任何外部 CDN，离线可运行；如需更复杂图表可替换为
+   Chart.js CDN，接口统一收敛在 window.API 内，便于切换）。
+  主题：默认深色，可经顶栏按钮切换为浅色（CSS 变量驱动）。
+  ============================================================
+-->
+<style>
+/* ============ 主题变量：深色(默认) / 浅色 ============ */
+:root{
+  --bg:#0B0B0D;            /* 页面背景 */
+  --card:#17171B;          /* 卡片 */
+  --card-hover:#1B1B21;    /* 卡片 hover 提亮 */
+  --inner:#1E1E23;         /* 卡片内嵌块 */
+  --line:rgba(255,255,255,.06);
+  --text:#FFFFFF;
+  --dim:#8A8A93;
+  --accent:#E8542F;        /* 主强调色橙 */
+  --accent-soft:rgba(232,84,47,.16);
+  --green:#3DDC84;
+  --yellow:#F5B841;
+  --red:#FF4D4F;
+  --blue:#4C8DFF;
+  --radius:14px;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+}
+:root[data-theme="light"]{
+  --bg:#F4F4F6;
+  --card:#FFFFFF;
+  --card-hover:#FFFFFF;
+  --inner:#F0F0F3;
+  --line:rgba(0,0,0,.08);
+  --text:#151518;
+  --dim:#7A7A83;
+  --accent-soft:rgba(232,84,47,.12);
+  --shadow:0 12px 30px rgba(30,30,40,.12);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);
+  transition:background .3s ease,color .3s ease;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#26262c;border-radius:8px;border:2px solid transparent;background-clip:content-box}
+:root[data-theme="light"]::-webkit-scrollbar-thumb{background:#c9c9d1}
+
+/* ============ 侧边导航 + 顶栏：统一外壳（样式见 _shell.css） ============ */
+
+/* ============ 主区 ============ */
+
+/* ============ 12 列网格 ============ */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;align-items:start;width:100%}
+.col-left{grid-column:span 8;display:flex;flex-direction:column;gap:16px;min-width:0}
+.col-right{grid-column:span 4;display:flex;flex-direction:column;gap:16px;min-width:0;align-self:stretch}
+.col-right .card{flex:1 0 auto;display:flex;flex-direction:column}
+
+/* ============ 卡片 ============ */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px;
+  transition:transform .25s ease,background .25s ease,box-shadow .25s ease;
+}
+.card:hover{transform:translateY(-3px);background:var(--card-hover);box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.card-head h2{font-size:15px;font-weight:600}
+.card-head .sub{font-size:12px;color:var(--dim);white-space:nowrap}
+.link{font-size:12px;color:var(--accent)}
+
+/* ============ A 指标卡 ============ */
+.metric-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.metric{display:flex;flex-direction:column;gap:9px;position:relative;overflow:hidden}
+.m-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.m-label{font-size:12px;color:var(--dim);white-space:nowrap}
+.badge{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap}
+.badge.up{color:var(--green);background:rgba(61,220,132,.14)}
+.badge.down{color:var(--red);background:rgba(255,77,79,.14)}
+.badge.info{color:var(--blue);background:rgba(76,141,255,.14)}
+.m-value{font-size:30px;font-weight:700;letter-spacing:.3px;line-height:1.1;white-space:nowrap}
+.m-value .u{font-size:15px;font-weight:600;color:var(--dim);margin-left:2px}
+/* 北京时间卡片 */
+.m-value.clock{font-variant-numeric:tabular-nums}
+.clock-card{justify-content:space-between}
+.clock-foot{margin-top:auto;display:flex;flex-direction:column;gap:7px}
+.m-date{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.sec-bar{height:3px;border-radius:2px;background:var(--inner);overflow:hidden}
+.sec-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#FF7A4F);transition:width .1s linear}
+.spark{width:100%;height:44px;display:block}
+
+/* ============ B 实时检测窗口 ============ */
+.detect-window{
+  position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
+}
+.rec{
+  position:absolute;top:10px;left:12px;z-index:3;display:flex;align-items:center;gap:6px;
+  font-size:12px;color:#fff;font-weight:600;letter-spacing:1px;text-shadow:0 1px 4px rgba(0,0,0,.6);
+}
+.rec-dot{width:8px;height:8px;border-radius:50%;background:var(--red);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+.hud{
+  position:absolute;right:12px;bottom:10px;z-index:3;font-size:12px;color:rgba(255,255,255,.78);
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.6);
+}
+.scanline{
+  position:absolute;left:0;right:0;height:60px;z-index:1;pointer-events:none;
+  background:linear-gradient(to bottom,transparent,rgba(232,84,47,.07),transparent);
+  animation:scan 3.4s linear infinite;
+}
+@keyframes scan{from{top:-70px}to{top:100%}}
+.detect-box{
+  position:absolute;border:2px solid;border-radius:4px;z-index:2;
+  transition:opacity .4s ease;will-change:left,top,width,height;
+}
+.detect-box .db-label{
+  position:absolute;top:-21px;left:-2px;font-size:11px;font-weight:600;
+  padding:2px 6px;border-radius:4px 4px 4px 0;color:#fff;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.detect-box.recyclable{border-color:var(--green)}.detect-box.recyclable .db-label{background:var(--green)}
+.detect-box.kitchen{border-color:var(--yellow)}.detect-box.kitchen .db-label{background:var(--yellow);color:#1c1c1e}
+.detect-box.harmful{border-color:var(--red)}.detect-box.harmful .db-label{background:var(--red)}
+.detect-box.other{border-color:var(--blue)}.detect-box.other .db-label{background:var(--blue)}
+.detect-box.dead{opacity:0}
+.chips{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.chip{
+  display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);
+  background:var(--inner);padding:6px 12px;border-radius:20px;
+}
+.chip i{width:8px;height:8px;border-radius:50%}
+.chip b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ============ C 柱状图 ============ */
+.chart-wrap{position:relative;height:200px}
+#barChart{width:100%;height:100%;display:block}
+.tooltip{
+  position:absolute;z-index:5;min-width:150px;padding:9px 11px;border-radius:8px;
+  background:#232329;border:1px solid rgba(255,255,255,.12);color:#fff;font-size:12px;
+  box-shadow:0 6px 18px rgba(0,0,0,.4);opacity:0;transition:opacity .12s;pointer-events:none;
+}
+.tooltip .tt-row{display:flex;align-items:center;gap:6px;margin-top:4px}
+.tooltip .tt-row i{width:7px;height:7px;border-radius:50%}
+.tooltip .tt-num{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.bar-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.bar-legend span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.bar-legend i{width:8px;height:8px;border-radius:2px}
+.bar-legend b{color:var(--text);font-variant-numeric:tabular-nums}
+.bar-legend .now-tip i{width:14px;border-radius:3px;background:var(--accent)}
+
+/* ============ D 快捷入口 ============ */
+.quick-stage{position:relative;height:230px}
+.qc-btn{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.qc-btn .qc-ico{
+  width:44px;height:44px;border-radius:50%;background:var(--inner);
+  display:grid;place-items:center;font-size:19px;transition:.2s;
+}
+.qc-btn:hover{color:var(--text)}
+.qc-btn:hover .qc-ico{background:var(--accent-soft);transform:translateY(-2px)}
+.qc-up{top:0;left:8%}
+.qc-train{top:0;right:8%}
+.qc-eval{bottom:0;left:8%}
+.qc-report{bottom:0;right:8%}
+.qc-main{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:104px;height:104px;border-radius:50%;color:#fff;
+  background:linear-gradient(135deg,#E8542F,#FF7A4F);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  box-shadow:0 10px 26px rgba(232,84,47,.4);transition:.2s;
+}
+.qc-main:hover{transform:translate(-50%,-50%) scale(1.06);box-shadow:0 14px 36px rgba(232,84,47,.55)}
+.qc-main .big-ico{font-size:26px;line-height:1}
+.qc-main span{font-size:11px;font-weight:600;letter-spacing:.5px}
+
+/* ============ E 最近识别记录 ============ */
+.rt-head,.rt-row{display:grid;grid-template-columns:1.2fr 1fr .8fr .8fr;gap:8px;align-items:center;padding:9px 10px;font-size:13px}
+.rt-head{font-size:12px;color:var(--dim);border-bottom:1px solid var(--line)}
+.rt-body{height:190px;overflow:hidden}   /* 固定 5 行高度：插入/移除行时卡片高度不变，杜绝右栏联动跳动 */
+.rt-row{height:38px;border-radius:8px}   /* 行高固定，与上面容器高度配套 */
+.rt-row:nth-child(odd){background:var(--inner)}
+.rt-cat{display:flex;align-items:center;gap:6px}
+.rt-cat i{width:8px;height:8px;border-radius:50%}
+.rt-time{color:var(--dim);font-variant-numeric:tabular-nums}
+.rt-conf{font-weight:600;font-variant-numeric:tabular-nums}
+.rt-status{font-size:12px;padding:2px 8px;border-radius:20px;width:fit-content}
+.s-ok{color:var(--green);background:rgba(61,220,132,.12)}
+.s-run{color:var(--yellow);background:rgba(245,184,65,.12)}
+.s-err{color:var(--red);background:rgba(255,77,79,.12)}
+@keyframes rowIn{from{opacity:0;transform:translateY(-12px)}}
+@keyframes rowOut{to{opacity:0;transform:translateY(14px)}}
+.rt-row.enter{animation:rowIn .35s ease}
+.rt-row.leave{animation:rowOut .45s ease forwards}
+
+/* ============ F 边缘计算节点 ============ */
+.node-name{font-size:15px;font-weight:600;margin-bottom:6px}
+.hb{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--green)}
+.hb-dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:blink 1.6s infinite}
+.node-meta{display:flex;gap:14px;font-size:12px;color:var(--dim);margin:8px 0 14px;flex-wrap:wrap}
+.node-meta b{color:var(--text);font-variant-numeric:tabular-nums}
+.bar-row{display:flex;align-items:center;gap:10px;font-size:12px;margin:9px 0;color:var(--dim)}
+.bar-row>span{width:34px}
+.bar-row .bar{flex:1;height:6px;border-radius:4px;background:var(--inner);overflow:hidden}
+.bar-row .bar i{display:block;height:100%;border-radius:4px;width:0;transition:width .6s ease,background .4s}
+.bar-row b{width:38px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.bar-ok{background:var(--green)}
+.bar-warn{background:var(--yellow)}
+.bar-hot{background:var(--red)}
+.lat-wrap{margin-top:auto;display:flex;flex-direction:column;padding-top:14px;border-top:1px solid var(--line)}
+.lat-head{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:6px}
+.lat-head b{color:var(--blue);font-variant-numeric:tabular-nums}
+#latChart{width:100%;height:64px;display:block}
+
+/* ============ G 本周构成（环形） ============ */
+.week-body{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:18px;min-width:0}
+.ring-wrap{position:relative;width:150px;height:150px;flex:none}
+.ring-wrap canvas{width:100%;height:100%;display:block}
+.ring-center{position:absolute;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none}
+.ring-center b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.ring-center span{font-size:11px;color:var(--dim)}
+.week-legend{list-style:none;flex:1;display:flex;flex-direction:column;gap:9px;min-width:0}
+.week-legend li{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+.week-legend i{width:9px;height:9px;border-radius:3px;flex:none}
+.week-legend b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.week-legend .pct{margin-left:auto;font-variant-numeric:tabular-nums}
+
+/* ============ H 系统健康 ============ */
+.alarm-row{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--dim)}
+.alarm-row .red-num{color:var(--red);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.ld-title{font-size:12px;color:var(--dim);margin:13px 0 4px}
+.ld-row{display:flex;align-items:center;gap:10px;font-size:12px;margin:9px 0;color:var(--dim)}
+.ld-row>span{width:46px}
+.ld-row .bar{flex:1;height:9px;border-radius:5px;background:var(--inner);overflow:hidden}
+.ld-row .bar i{display:block;height:100%;border-radius:5px;width:0;transition:width .5s ease}
+.ld-row b{width:44px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.health-bottom{flex:1 0 auto;display:flex;align-items:center;gap:16px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.ring-sm{position:relative;width:96px;height:96px;flex:none}
+.ring-sm canvas{width:100%;height:100%}
+.ring-sm .rc{position:absolute;inset:0;display:grid;place-items:center;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none}
+.health-text{font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:6px}
+.health-text b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}
+/* 近 7 日 鲁棒性趋势（mAP50 / 通过率 双线迷你图） */
+.trend-sec{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.trend-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:6px;gap:8px}
+.trend-leg{display:flex;align-items:center;gap:8px;font-size:11px}
+.trend-leg i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.trend-leg .dot-g{background:var(--green)}
+.trend-leg .dot-b{background:var(--blue)}
+.trend-leg b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.trend-wrap{position:relative}
+#trendChart{width:100%;height:52px;display:block}
+/* 环境信息行（磁盘 / 在线时长 / 固件）—— 消化右栏拉伸后的留白 */
+.env-info{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.env-info>div{background:var(--inner);border-radius:10px;padding:10px 6px;text-align:center}
+.env-info span{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+.env-info b{font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* ============ 响应式 ============ */
+@media (max-width:1200px){
+  .col-left,.col-right{grid-column:span 12}
+}
+@media (max-width:900px){
+  .metric-row{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:560px){
+  .metric-row{grid-template-columns:1fr}
+  .chart-wrap{height:170px}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= 统一外壳（_shell.js 注入侧边栏 + 顶栏） ======================= -->
+<div class="app">
+  <aside class="sidebar" id="shellSidebar"></aside>
+  <div class="wrap">
+    <header class="topbar" id="shellTopbar"></header>
+    <div class="content">
+      <!-- ======================= 12 列网格 ======================= -->
+      <div class="grid">
+
+    <!-- 左主区 (8列) -->
+    <section class="col-left">
+
+      <!-- A. 顶部指标卡 -->
+      <div class="metric-row">
+        <div class="card metric">
+          <div class="m-top"><span class="m-label" data-i18n="home.metric.count">今日识别次数</span><span class="badge up">+12.4%</span></div>
+          <div class="m-value" id="mv-count">0</div>
+          <canvas class="spark" id="spark-count"></canvas>
+        </div>
+        <div class="card metric">
+          <div class="m-top"><span class="m-label" data-i18n="home.metric.conf">平均置信度</span><span class="badge up">+0.8%</span></div>
+          <div class="m-value" id="mv-conf">0<span class="u">%</span></div>
+          <canvas class="spark" id="spark-conf"></canvas>
+        </div>
+        <div class="card metric clock-card">
+          <div class="m-top"><span class="m-label" data-i18n="home.metric.clock">北京时间</span><span class="badge info" data-i18n="home.metric.live">实时</span></div>
+          <div class="m-value clock" id="mv-clock">--:--:--</div>
+          <div class="clock-foot">
+            <div class="m-date" id="mv-date">----</div>
+            <div class="sec-bar"><i id="secBar"></i></div>
+          </div>
+        </div>
+        <div class="card metric">
+          <div class="m-top"><span class="m-label" data-i18n="home.metric.fps">实时 FPS</span><span class="badge up">+5.2</span></div>
+          <div class="m-value" id="mv-fps">0<span class="u">fps</span></div>
+          <canvas class="spark" id="spark-fps"></canvas>
+        </div>
+      </div>
+
+      <!-- B. 实时检测窗口 -->
+      <div class="card">
+        <div class="detect-window" id="detectWindow">
+          <div class="rec"><span class="rec-dot"></span>REC</div>
+          <div class="scanline"></div>
+          <div class="hud" id="hudFps">FPS -- · 推理 -- ms</div>
+          <!-- 检测框由 JS 动态插入 -->
+        </div>
+        <div class="chips" id="categoryChips">
+          <span class="chip"><i style="background:#3DDC84"></i><span data-i18n="common.cat.recyclable">可回收</span><b>0</b></span>
+          <span class="chip"><i style="background:#F5B841"></i><span data-i18n="common.cat.kitchen">厨余</span><b>0</b></span>
+          <span class="chip"><i style="background:#FF4D4F"></i><span data-i18n="common.cat.harmful">有害</span><b>0</b></span>
+          <span class="chip"><i style="background:#4C8DFF"></i><span data-i18n="common.cat.other">其他</span><b>0</b></span>
+        </div>
+      </div>
+
+      <!-- C. 柱状图指标分析 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="home.hourly">今日识别量 · 分时分布</h2>
+          <span class="sub" id="barSub">今日合计 0 次</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="barChart"></canvas>
+          <div class="tooltip" id="barTooltip"></div>
+        </div>
+        <div class="bar-legend" id="barLegend"></div>
+      </div>
+
+      <!-- D. 快捷入口 -->
+      <div class="card">
+        <div class="card-head"><h2 data-i18n="home.quick">快捷入口</h2><span class="sub" data-i18n="home.quickSub">单击跳转到对应页面</span></div>
+        <div class="quick-stage">
+          <button class="qc-btn qc-up" data-path="上传识别.html" title="上传识别" data-i18n-t="shell.nav.upload">
+            <span class="qc-ico">⬆️</span><span data-i18n="shell.nav.upload">上传识别</span>
+          </button>
+          <button class="qc-btn qc-train" data-path="数据概览.html" title="数据概览" data-i18n-t="shell.nav.overview">
+            <span class="qc-ico">📊</span><span data-i18n="shell.nav.overview">数据概览</span>
+          </button>
+          <button class="qc-btn qc-eval" data-path="历史记录.html" title="识别历史" data-i18n-t="shell.nav.history">
+            <span class="qc-ico">🕘</span><span data-i18n="shell.nav.history">识别历史</span>
+          </button>
+          <button class="qc-btn qc-report" data-path="设置.html" title="设置" data-i18n-t="shell.nav.settings">
+            <span class="qc-ico">⚙️</span><span data-i18n="shell.nav.settings">设置</span>
+          </button>
+          <button class="qc-main" data-path="首页.html" title="实时检测（当前页）" data-i18n-t="home.quick.main">
+            <span class="big-ico">▶</span><span data-i18n="home.quick.main">实时检测</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- E. 最近识别记录 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="home.recent">最近识别记录</h2>
+          <a class="link" data-path="历史记录.html" data-i18n="home.recentAll">查看全部 →</a>
+        </div>
+        <div class="recent-table">
+          <div class="rt-head"><span data-i18n="home.recent.th.time">时间</span><span data-i18n="home.recent.th.cat">类别</span><span data-i18n="home.recent.th.conf">置信度</span><span data-i18n="home.recent.th.status">状态</span></div>
+          <div class="rt-body" id="rtBody"></div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 右栏 (4列) -->
+    <aside class="col-right">
+
+      <!-- F. 边缘计算节点 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="home.edge">边缘计算节点</h2>
+          <span class="hb"><span class="hb-dot"></span><span data-i18n="home.edge.online">在线</span></span>
+        </div>
+        <div class="node-name">Edge-Nano-01</div>
+        <div class="node-meta">
+          <span><span data-i18n="home.edge.heartbeat">心跳</span> <b class="ok" data-i18n="home.edge.ok">正常</b></span>
+          <span><span data-i18n="home.edge.queue">队列</span> <b id="edgeQueue">0</b></span>
+          <span><span data-i18n="home.edge.temp">温度</span> <b id="edgeTemp">--</b></span>
+        </div>
+        <div class="bar-row"><span>CPU</span><div class="bar"><i id="edgeCpu"></i></div><b id="edgeCpuT">0%</b></div>
+        <div class="bar-row"><span data-i18n="home.edge.mem">内存</span><div class="bar"><i id="edgeMem"></i></div><b id="edgeMemT">0%</b></div>
+        <div class="lat-wrap">
+          <div class="lat-head"><span data-i18n="home.edge.latency">边缘端推理延迟</span><b id="latVal">--</b></div>
+          <canvas id="latChart"></canvas>
+        </div>
+      </div>
+
+      <!-- G. 本周识别构成（环形） -->
+      <div class="card">
+        <div class="card-head">
+          <h2 data-i18n="home.week">本周识别构成</h2>
+          <span class="sub" id="weekSub">共 0 次</span>
+        </div>
+        <div class="week-body">
+          <div class="ring-wrap">
+            <canvas id="weekRing"></canvas>
+            <div class="ring-center" id="ringCenter"><b>0</b><span data-i18n="home.week.total">本周总量</span></div>
+          </div>
+          <ul class="week-legend" id="weekLegend"></ul>
+        </div>
+      </div>
+
+      <!-- H. 系统健康 -->
+      <div class="card">
+        <div class="card-head"><h2 data-i18n="home.health">系统健康</h2></div>
+        <div class="alarm-row"><span data-i18n="home.health.alerts">⚠ 今日告警</span><b class="red-num" id="alertCount">0</b></div>
+        <div class="ld-title" data-i18n="home.health.logLevels">今日日志级别分布</div>
+        <div class="ld-row"><span>ERROR</span><div class="bar"><i id="log-error"></i></div><b id="log-error-t">0</b></div>
+        <div class="ld-row"><span>WARN</span><div class="bar"><i id="log-warn"></i></div><b id="log-warn-t">0</b></div>
+        <div class="ld-row"><span>INFO</span><div class="bar"><i id="log-info"></i></div><b id="log-info-t">0</b></div>
+        <div class="trend-sec">
+          <div class="trend-head">
+            <span data-i18n="home.health.trend">近 7 日 鲁棒性趋势</span>
+            <span class="trend-leg"><i class="dot-g"></i><span data-i18n="home.health.pass">通过率</span><b id="trendPass">--</b><i class="dot-b"></i>mAP50<b id="trendMap">--</b></span>
+          </div>
+          <div class="trend-wrap">
+            <canvas id="trendChart"></canvas>
+            <div class="tooltip" id="trendTooltip"></div>
+          </div>
+        </div>
+        <div class="health-bottom">
+          <div class="ring-sm">
+            <canvas id="robustRing"></canvas>
+            <div class="rc" id="robustPct">0%</div>
+          </div>
+          <div class="health-text">
+            <span data-i18n="home.health.robust">鲁棒性测试通过率</span>
+            <span>mAP50 <b id="map50">0.0000</b></span>
+          </div>
+        </div>
+        <div class="env-info">
+          <div><span data-i18n="home.env.disk">磁盘占用</span><b id="envDisk">62%</b></div>
+          <div><span data-i18n="home.env.uptime">在线时长</span><b id="envUptime">--</b></div>
+          <div><span data-i18n="home.env.fw">固件版本</span><b id="envFw">v2.1.3</b></div>
+        </div>
+      </div>
+
+    </aside>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="_i18n.js"></script>
+<script src="_shell.js"></script>
+<script>
+(function(){
+'use strict';
+
+const t = I18N.t.bind(I18N);   // 动态文本翻译（I18N 由 _i18n.js 提供）
+
+/* =====================================================================
+   工具函数
+   ===================================================================== */
+const $ = sel => document.querySelector(sel);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const rand = (a,b) => a + Math.random() * (b - a);
+const randInt = (a,b) => Math.floor(rand(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const fmt = n => Math.round(n).toLocaleString('zh-CN');
+const fmtUptime = ms => {
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d > 0 ? t('common.time.dh', { d, h }) : h > 0 ? t('common.time.hm', { h, m }) : t('common.time.min', { m });
+};
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* 四类垃圾（颜色与左侧导航/环形图/柱状图/记录表统一） */
+const CATS = [
+  { key:'recyclable', name:t('common.cat.recyclable'), color:'#3DDC84', cls:'recyclable' },
+  { key:'kitchen',    name:t('common.cat.kitchen'),    color:'#F5B841', cls:'kitchen'    },
+  { key:'harmful',    name:t('common.cat.harmful'),    color:'#FF4D4F', cls:'harmful'    },
+  { key:'other',      name:t('common.cat.other'),      color:'#4C8DFF', cls:'other'      },
+];
+/* 模型输出英文类别（对应后端模型标签）→ 映射到四个中文大类 */
+const CLASSES = [
+  { label:'plastic', cat:0 }, { label:'glass', cat:0 }, { label:'paper', cat:0 },
+  { label:'metal', cat:0 },   { label:'textile', cat:0 },
+  { label:'kitchen', cat:1 }, { label:'leftover', cat:1 },
+  { label:'battery', cat:2 }, { label:'medicine', cat:2 },
+  { label:'mixed', cat:3 },
+];
+
+/* =====================================================================
+   数据仓库（假数据，由 window.API 提供，模块内消费同一份 DATA）
+   ===================================================================== */
+const DATA = {
+  count: 0,          // 今日识别次数
+  confidence: 93.2,  // 平均置信度 %
+  fps: 42,
+  todayByCat: [0,0,0,0],   // 今日四类合计
+  hourly: [],               // 24h 逐小时 {h, total, byCat[4]}
+  weekly: { recyclable:0, kitchen:0, harmful:0, other:0 },
+  logs: { error:18, warn:42, info:1204 },
+  health: { alerts:3, robust:87, map50:0.8053 },
+  edge: { cpu:47, mem:63, queue:12, temp:58, latency:18 },
+  disk: 62,           // 磁盘占用 %
+  boot: Date.now(),   // 会话启动时间（在线时长基准）
+  lat: [],            // 边缘推理延迟 30 点
+  recent: [],         // 最近识别记录
+};
+
+/* 一天中识别量的分布因子（深夜低谷 / 早午晚三个高峰） */
+function hourFactor(h){
+  if (h < 6)  return 0.08 + h * 0.03;
+  if (h < 9)  return 0.40 + (h - 6) * 0.22;
+  if (h < 12) return 0.95;
+  if (h < 14) return 1.00;
+  if (h < 18) return 0.72;
+  if (h < 21) return 0.90;
+  return 0.35;
+}
+
+function genHourly(){
+  DATA.hourly = [];
+  const w = [0.40, 0.32, 0.10, 0.18]; // 四类全局占比
+  for (let h = 0; h < 24; h++){
+    const total = Math.round((260 + hourFactor(h) * 520) * rand(0.82, 1.05));
+    const byCat = w.map(p => Math.round(total * p * rand(0.85, 1.15)));
+    byCat[0] += total - byCat.reduce((a,b)=>a+b, 0); // 归一到 total
+    DATA.hourly.push({ h, total, byCat });
+  }
+  DATA.todayByCat = CATS.map((_,i) => DATA.hourly.reduce((s,d)=>s + d.byCat[i], 0));
+  DATA.count = DATA.todayByCat.reduce((a,b)=>a+b, 0);
+}
+
+function genSeries(n, base, spread, trend){
+  const out = []; let v = base;
+  for (let i = 0; i < n; i++){
+    v = clamp(v + rand(-spread, spread) + trend, base * 0.4, base * 1.6);
+    out.push(v);
+  }
+  return out;
+}
+function genCumulative(total, n){
+  const out = []; let acc = 0, per = total / n;
+  for (let i = 0; i < n; i++){ acc += per * rand(0.55, 1.45); out.push(Math.round(acc)); }
+  return out;
+}
+
+let sparkCount = [], sparkConf = [], sparkFps = [];
+
+function genRecord(offsetSec = 0){
+  const t = new Date(Date.now() - offsetSec * 1000);
+  const pad = n => String(n).padStart(2,'0');
+  const cat = pick(CATS), conf = rand(0.72, 0.99), r = Math.random();
+  const status = r < 0.78 ? 'done' : r < 0.92 ? 'processing' : 'error';   // 语言无关 key，渲染时 t()
+  return {
+    time: `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`,
+    cat, conf, status,
+  };
+}
+
+function seedData(){
+  genHourly();
+  DATA.weekly = { recyclable:20124, kitchen:12450, harmful:4832, other:7812 };
+  DATA.lat = Array.from({length:30}, () => rand(13, 25));
+  DATA.trend = {
+    pass: Array.from({length:14}, () => rand(84, 91)),
+    map:  Array.from({length:14}, () => rand(0.795, 0.815)),
+  };
+  sparkCount = genCumulative(DATA.count, 18);
+  sparkConf  = genSeries(18, 92.6, 1.2, 0.03);
+  sparkFps   = genSeries(18, 40, 4, 0.1);
+  for (let i = 0; i < 5; i++) DATA.recent.push(genRecord(i * 3));
+}
+
+/* =====================================================================
+   window.API —— 统一假数据源。
+   接入后端时，仅需将各函数体替换为对应的 fetch/axios 调用，
+   返回结构保持一致即可，界面代码零改动。
+   ===================================================================== */
+window.API = {
+  /** GET /api/stats/today —— 今日统计 */
+  getTodayStats(){
+    return {
+      total: DATA.count,
+      avgConfidence: +DATA.confidence.toFixed(1),
+      fps: Math.round(DATA.fps),
+    };
+  },
+
+  /** POST /api/realtime/frame —— 实时检测帧（识别框 + 性能） */
+  getRealtimeFrame(){ return Detect.frame(); },
+
+  /** GET /api/edge/status —— 边缘计算节点状态 */
+  getEdgeStatus(){ return { ...DATA.edge }; },
+
+  /** GET /api/stats/hourly?date=today —— 今日逐小时识别量（四类构成） */
+  getHourlyStats(){
+    return DATA.hourly.map(d => ({
+      hour: d.h, total: d.total,
+      breakdown: {
+        recyclable: d.byCat[0], kitchen: d.byCat[1],
+        harmful: d.byCat[2], other: d.byCat[3],
+      },
+    }));
+  },
+
+  /** GET /api/stats/weekly —— 本周分类识别总量 */
+  getWeeklyStats(){ return { ...DATA.weekly }; },
+
+  /** GET /api/logs/levels?date=today —— 今日日志级别分布 */
+  getLogLevels(){ return { ...DATA.logs }; },
+
+  /** GET /api/records/recent?limit=5 —— 最近识别记录 */
+  getRecentRecords(){
+    return DATA.recent.map(r => ({
+      time: r.time, category: r.cat.name,
+      confidence: +r.conf.toFixed(2), status: r.status,
+    }));
+  },
+
+  /** GET /api/system/health —— 系统健康 */
+  getHealth(){ return { ...DATA.health }; },
+};
+
+/* =====================================================================
+   Canvas 通用工具（处理 devicePixelRatio 高清屏）
+   ===================================================================== */
+function fitCanvas(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+  if (canvas.width !== bw) canvas.width = bw;
+  if (canvas.height !== bh) canvas.height = bh;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+/* 圆角矩形路径 */
+function rr(ctx, x, y, w, h, r){
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* =====================================================================
+   迷你 sparkline（指标卡）
+   ===================================================================== */
+function drawSparkline(canvas, data, color){
+  const { ctx, w, h } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+  if (!data || data.length < 2) return;
+  const pad = 3;
+  const min = Math.min(...data), max = Math.max(...data);
+  const span = (max - min) || 1;
+  const px = i => pad + (w - pad * 2) * i / (data.length - 1);
+  const py = v => h - pad - (h - pad * 2) * (v - min) / span;
+  // 面积渐变
+  ctx.beginPath();
+  ctx.moveTo(px(0), h);
+  for (let i = 0; i < data.length; i++) ctx.lineTo(px(i), py(data[i]));
+  ctx.lineTo(px(data.length - 1), h);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, color + '2E');   // 18% 透明度
+  g.addColorStop(1, color + '00');
+  ctx.fillStyle = g; ctx.fill();
+  // 折线
+  ctx.beginPath();
+  data.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v)));
+  ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.stroke();
+  // 末点
+  ctx.beginPath();
+  ctx.arc(px(data.length - 1), py(data[data.length - 1]), 2.4, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill();
+}
+function drawSparklines(){
+  drawSparkline($('#spark-count'), sparkCount, '#E8542F');
+  drawSparkline($('#spark-conf'),  sparkConf,  '#3DDC84');
+  drawSparkline($('#spark-fps'),   sparkFps,   '#4C8DFF');
+}
+
+/* =====================================================================
+   C 柱状图：今日逐小时识别量（当前小时橙色高亮，其余灰阶）
+   ===================================================================== */
+function barGeometry(w){
+  return { padL:36, padR:8, padT:10, padB:22, slot:(w - 36 - 8) / 24 };
+}
+function nowHour(){ return new Date().getHours(); }
+
+function drawBarChart(){
+  const canvas = $('#barChart');
+  const { ctx, w, h } = fitCanvas(canvas);
+  const g = barGeometry(w);
+  ctx.clearRect(0, 0, w, h);
+  const maxV = Math.max(...DATA.hourly.map(d => d.total)) * 1.1;
+  const plotH = h - g.padT - g.padB;
+
+  // Y 网格与刻度
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = cssVar('--dim') || '#8A8A93';
+  for (let i = 0; i <= 4; i++){
+    const v = maxV / 4 * i;
+    const y = g.padT + plotH - plotH * i / 4;
+    ctx.strokeStyle = cssVar('--line') || 'rgba(255,255,255,.06)';
+    ctx.beginPath(); ctx.moveTo(g.padL, y); ctx.lineTo(w - g.padR, y); ctx.stroke();
+    ctx.fillText(Math.round(v), g.padL - 5, y);
+  }
+
+  // 柱体
+  const now = nowHour();
+  DATA.hourly.forEach((d, i) => {
+    const x = g.padL + g.slot * i + (g.slot - Math.min(g.slot * .62, 18)) / 2;
+    const bw = Math.min(g.slot * .62, 18);
+    const bh = plotH * d.total / maxV;
+    const y = g.padT + plotH - bh;
+    if (i === now){
+      // 当前小时：四类占比堆叠预览（绿/黄/红/蓝）+ 橙色描边辉光标识"当前"
+      ctx.save();
+      ctx.shadowColor = 'rgba(232,84,47,.5)'; ctx.shadowBlur = 12;
+      let acc = y + bh;
+      CATS.forEach((c, ci) => {
+        const segH = plotH * d.byCat[ci] / maxV;
+        ctx.fillStyle = c.color;
+        rr(ctx, x, acc - segH, bw, segH + 1, 2);
+        ctx.fill();
+        acc -= segH;
+      });
+      ctx.restore();
+      ctx.strokeStyle = '#E8542F';
+      ctx.lineWidth = 1.5;
+      rr(ctx, x, y, bw, bh, 3);
+      ctx.stroke();
+    } else {
+      const a = i > now ? 0.26 : 0.5;   // 未来小时更淡
+      ctx.fillStyle = `rgba(138,138,147,${a})`;
+      rr(ctx, x, y, bw, bh, 3); ctx.fill();
+    }
+  });
+
+  // X 轴刻度（0/6/12/18/24）
+  ctx.textBaseline = 'alphabetic';
+  [0, 6, 12, 18, 24].forEach(hh => {
+    const x = g.padL + g.slot * hh;
+    ctx.fillStyle = cssVar('--dim') || '#8A8A93';
+    ctx.textAlign = hh === 0 ? 'left' : hh === 24 ? 'right' : 'center';
+    ctx.fillText(String(hh).padStart(2, '0'), x, h - 6);
+  });
+}
+
+/* 柱状图 tooltip */
+$('#barChart').addEventListener('mousemove', e => {
+  const canvas = e.target;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const g = barGeometry(canvas.clientWidth);
+  let idx = Math.floor((mx - g.padL) / g.slot);
+  if (idx < 0 || idx > 23){ hideTooltip(); return; }
+  const d = DATA.hourly[idx], now = nowHour();
+  const tip = $('#barTooltip');
+  const rows = CATS.map((c, i) =>
+    `<div class="tt-row"><i style="background:${c.color}"></i>${c.name}<span class="tt-num">${fmt(d.byCat[i])}</span></div>`
+  ).join('');
+  const tag = idx > now ? ' <span style="color:#8A8A93;font-weight:400">' + t('home.tooltip.forecast') + '</span>'
+            : idx === now ? ' <span style="color:#E8542F;font-weight:400">· ' + t('home.tooltip.now') + '</span>' : '';
+  tip.innerHTML =
+    `<div style="font-weight:600">${String(d.h).padStart(2,'0')}:00${tag}</div>` +
+    `<div class="tt-row" style="margin-top:6px">${t('home.tooltip.total')}<span class="tt-num">${fmt(d.total)}</span></div>` + rows;
+  tip.style.opacity = 1;
+  // 定位并防止溢出
+  const wrap = canvas.parentElement, wr = wrap.getBoundingClientRect();
+  const cx = e.clientX - wr.left, cy = e.clientY - wr.top;
+  let x = cx + 14, y = cy - 20;
+  if (x + tip.offsetWidth  > wr.width)  x = cx - tip.offsetWidth - 14;
+  if (y < 0)                            y = cy + 24;
+  if (y + tip.offsetHeight > wr.height) y = wr.height - tip.offsetHeight - 4;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+$('#barChart').addEventListener('mouseleave', hideTooltip);
+function hideTooltip(){ $('#barTooltip').style.opacity = 0; }
+
+function renderBarLegend(){
+  $('#barLegend').innerHTML =
+    CATS.map((c, i) =>
+      `<span><i style="background:${c.color}"></i>${c.name}<b>${fmt(DATA.todayByCat[i])}</b></span>`
+    ).join('') +
+    `<span class="now-tip"><i style="border-radius:2px"></i>${t('home.hourlyLegend')}</span>`;
+  $('#barSub').textContent = t('home.hourlySub', { n: fmt(DATA.count) });
+}
+
+/* =====================================================================
+   环形图（周构成 / 鲁棒性通过率）
+   ===================================================================== */
+function weekSegs(){
+  const w = DATA.weekly;
+  return CATS.map(c => ({ name:c.name, color:c.color, value: w[c.key] }));
+}
+/* 进度 p 从 0→1 的扫掠绘制 */
+function drawDonutSweep(canvas, segments, p){
+  const { ctx, w, h } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+  const total = segments.reduce((s,x) => s + x.value, 0) || 1;
+  const th = 14, cx = w/2, cy = h/2, r = Math.min(w,h)/2 - th/2 - 2;
+  let pos = 0;
+  for (const seg of segments){
+    const frac = seg.value / total;
+    const s0 = pos, s1 = pos + frac;
+    const a0 = Math.max(s0, 0), a1 = Math.min(s1, p);
+    if (a1 > a0){
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI/2 + a0 * Math.PI*2, -Math.PI/2 + a1 * Math.PI*2);
+      ctx.strokeStyle = seg.color; ctx.lineWidth = th; ctx.lineCap = 'butt';
+      ctx.stroke();
+    }
+    pos = s1;
+  }
+}
+function drawRingSweep(canvas, pct, p){
+  const { ctx, w, h } = fitCanvas(canvas);
+  const cx = w/2, cy = h/2, th = 10, r = Math.min(w,h)/2 - th/2 - 2;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = cssVar('--line') || 'rgba(255,255,255,.06)';
+  ctx.lineWidth = th; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.stroke();
+  const color = pct >= 90 ? '#3DDC84' : pct >= 80 ? '#F5B841' : '#FF4D4F';
+  ctx.strokeStyle = color;
+  ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI/2, -Math.PI/2 + (pct/100) * Math.PI*2 * p);
+  ctx.stroke();
+}
+function animateRings(){
+  let p = 0;
+  (function step(){
+    p = Math.min(1, p + 0.045);
+    drawDonutSweep($('#weekRing'), weekSegs(), p);
+    drawRingSweep($('#robustRing'), DATA.health.robust, p);
+    if (p < 1) requestAnimationFrame(step);
+  })();
+}
+
+/* =====================================================================
+   F 边缘推理延迟 sparkline（30 点滚动）
+   ===================================================================== */
+function drawLat(){
+  const canvas = $('#latChart');
+  const { ctx, w, h } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+  const pts = DATA.lat;
+  const min = Math.min(...pts), max = Math.max(...pts), span = (max - min) || 1;
+  const pL = 3, pT = 4, pR = 3, pB = 4;
+  const px = i => pL + (w - pL - pR) * i / (pts.length - 1);
+  const py = v => pT + (h - pT - pB) * (1 - (v - min) / span);
+  // 面积
+  ctx.beginPath();
+  ctx.moveTo(px(0), h);
+  pts.forEach((v, i) => ctx.lineTo(px(i), py(v)));
+  ctx.lineTo(px(pts.length - 1), h); ctx.closePath();
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(76,141,255,.22)'); g.addColorStop(1, 'rgba(76,141,255,0)');
+  ctx.fillStyle = g; ctx.fill();
+  // 折线
+  ctx.beginPath();
+  pts.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v)));
+  ctx.strokeStyle = '#4C8DFF'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+  // 末点 + 光晕
+  const lx = px(pts.length - 1), ly = py(pts[pts.length - 1]);
+  ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI*2);
+  ctx.strokeStyle = 'rgba(76,141,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI*2);
+  ctx.fillStyle = '#4C8DFF'; ctx.fill();
+}
+
+/* H 系统健康：近 7 日 鲁棒性通过率 / mAP50 双线迷你趋势（各自归一化） */
+let trendHover = -1;   // 趋势图悬停索引（-1 = 未悬停）
+function trendLabel(i){
+  const half = i % 2, dayOff = Math.floor(i / 2);
+  const d = new Date(Date.now() - dayOff * 86400000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${half ? t('home.trend.pm') : t('home.trend.am')}`;
+}
+function drawTrend(){
+  const canvas = $('#trendChart');
+  const { ctx, w, h } = fitCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+  const pass = DATA.trend.pass, map = DATA.trend.map;
+  const pL = 2, pT = 4, pR = 2, pB = 4;
+  const px = i => pL + (w - pL - pR) * i / (pass.length - 1);
+  const norm = (arr, v) => {
+    const mn = Math.min(...arr), mx = Math.max(...arr), sp = (mx - mn) || 1;
+    return pT + (h - pT - pB) * (1 - (v - mn) / sp);
+  };
+  // 通过率（绿）
+  ctx.beginPath();
+  pass.forEach((v, i) => i ? ctx.lineTo(px(i), norm(pass, v)) : ctx.moveTo(px(i), norm(pass, v)));
+  ctx.strokeStyle = '#3DDC84'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.stroke();
+  // mAP50（蓝）
+  ctx.beginPath();
+  map.forEach((v, i) => i ? ctx.lineTo(px(i), norm(map, v)) : ctx.moveTo(px(i), norm(map, v)));
+  ctx.strokeStyle = '#4C8DFF'; ctx.lineWidth = 1.6; ctx.stroke();
+  // 末点
+  const lx = px(pass.length - 1);
+  ctx.beginPath(); ctx.arc(lx, norm(pass, pass[pass.length - 1]), 2.4, 0, Math.PI*2); ctx.fillStyle = '#3DDC84'; ctx.fill();
+  ctx.beginPath(); ctx.arc(lx, norm(map, map[map.length - 1]), 2.4, 0, Math.PI*2); ctx.fillStyle = '#4C8DFF'; ctx.fill();
+  // 悬停十字线 + 采样点
+  if (trendHover >= 0 && trendHover < pass.length){
+    const x = px(trendHover);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(150,150,160,.55)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, pT); ctx.lineTo(x, h - pB); ctx.stroke();
+    ctx.restore();
+    const yp = norm(pass, pass[trendHover]), ym = norm(map, map[trendHover]);
+    ctx.beginPath(); ctx.arc(x, yp, 3, 0, Math.PI*2); ctx.fillStyle = '#3DDC84'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, ym, 3, 0, Math.PI*2); ctx.fillStyle = '#4C8DFF'; ctx.fill();
+  }
+}
+function hideTrendTip(){ const t = $('#trendTooltip'); if (t) t.style.opacity = 0; }
+/* 趋势图 hover：十字线 + 数值提示 */
+$('#trendChart').addEventListener('mousemove', e => {
+  const canvas = e.target;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const n = DATA.trend.pass.length;
+  const pL = 2, pR = 2;
+  const idx = Math.round((mx - pL) / (canvas.clientWidth - pL - pR) * (n - 1));
+  trendHover = (idx >= 0 && idx < n) ? idx : -1;
+  drawTrend();
+  if (trendHover < 0){ hideTrendTip(); return; }
+  const tip = $('#trendTooltip');
+  tip.innerHTML =
+    `<div style="font-weight:600">${trendLabel(trendHover)}</div>` +
+    `<div class="tt-row"><i style="background:#3DDC84"></i>${t('home.health.pass')}<span class="tt-num">${DATA.trend.pass[trendHover].toFixed(1)}%</span></div>` +
+    `<div class="tt-row"><i style="background:#4C8DFF"></i>mAP50<span class="tt-num">${DATA.trend.map[trendHover].toFixed(4)}</span></div>`;
+  tip.style.opacity = 1;
+  const wrap = canvas.parentElement, wr = wrap.getBoundingClientRect();
+  const cx = e.clientX - wr.left, cy = e.clientY - wr.top;
+  let x = cx + 14, y = cy - 30;
+  if (x + tip.offsetWidth > wr.width) x = cx - tip.offsetWidth - 14;
+  if (y < 0) y = cy + 20;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+$('#trendChart').addEventListener('mouseleave', () => {
+  trendHover = -1;
+  drawTrend();
+  hideTrendTip();
+});
+
+/* =====================================================================
+   DOM 渲染
+   ===================================================================== */
+function renderMetrics(){
+  $('#mv-count').textContent = fmt(DATA.count);
+  $('#mv-conf').textContent  = DATA.confidence.toFixed(1);
+  $('#mv-fps').textContent   = Math.round(DATA.fps);
+}
+/* 北京时间（固定 UTC+8，不受本机时区影响），每秒刷新 */
+function beijingParts(){
+  return new Date(Date.now() + new Date().getTimezoneOffset() * 60000 + 8 * 3600000);
+}
+function renderClock(){
+  const u = beijingParts();
+  const pad = n => String(n).padStart(2, '0');
+  $('#mv-clock').textContent = `${pad(u.getHours())}:${pad(u.getMinutes())}:${pad(u.getSeconds())}`;
+  $('#mv-date').textContent = t('home.date', {
+    y: u.getFullYear(), m: pad(u.getMonth()+1), d: pad(u.getDate()),
+    w: t('common.wk.' + u.getDay()),
+  });
+  $('#secBar').style.width = ((u.getSeconds() + u.getMilliseconds()/1000) / 60 * 100) + '%';
+}
+function updateChips(){
+  document.querySelectorAll('#categoryChips .chip').forEach((chip, i) => {
+    chip.querySelector('b').textContent = fmt(DATA.todayByCat[i]);
+  });
+}
+function setBarColor(el, v){
+  el.className = v >= 80 ? 'bar-hot' : v >= 60 ? 'bar-warn' : 'bar-ok';
+}
+function renderEdge(){
+  const e = DATA.edge;
+  $('#edgeCpu').style.width = e.cpu + '%';
+  $('#edgeMem').style.width = e.mem + '%';
+  $('#edgeQueue').textContent = e.queue;
+  $('#edgeTemp').textContent  = Math.round(e.temp) + '°C';
+  $('#edgeCpuT').textContent  = Math.round(e.cpu) + '%';
+  $('#edgeMemT').textContent  = Math.round(e.mem) + '%';
+  $('#latVal').textContent    = e.latency.toFixed(1) + 'ms';
+  setBarColor($('#edgeCpu'), e.cpu);
+  setBarColor($('#edgeMem'), e.mem);
+  $('#edgeTemp').style.color = e.temp >= 70 ? 'var(--red)' : e.temp >= 60 ? 'var(--yellow)' : 'var(--text)';
+}
+function setLogRow(kind, val, color){
+  const max = Math.max(DATA.logs.info, 1);
+  const el = $('#log-' + kind), t = $('#log-' + kind + '-t');
+  el.style.width = Math.round(val / max * 100) + '%';
+  el.style.background = color;
+  t.textContent = fmt(val);
+}
+function renderHealth(){
+  $('#alertCount').textContent = DATA.health.alerts;
+  setLogRow('error', DATA.logs.error, '#FF4D4F');
+  setLogRow('warn',  DATA.logs.warn,  '#F5B841');
+  setLogRow('info',  DATA.logs.info,  '#4C8DFF');
+  $('#robustPct').textContent = DATA.health.robust + '%';
+  $('#map50').textContent = DATA.health.map50.toFixed(4);
+  $('#trendPass').textContent = Math.round(DATA.health.robust) + '%';
+  $('#trendMap').textContent = DATA.health.map50.toFixed(4);
+  $('#envDisk').textContent = Math.round(DATA.disk) + '%';
+  $('#envUptime').textContent = fmtUptime(Date.now() - DATA.boot);
+}
+function renderWeekly(){
+  const segs = weekSegs();
+  const total = segs.reduce((s, x) => s + x.value, 0);
+  $('#ringCenter').innerHTML = `<b>${fmt(total)}</b><span>${t('home.week.total')}</span>`;
+  $('#weekSub').textContent = t('home.week.sub', { n: fmt(total) });
+  $('#weekLegend').innerHTML = segs.map(s => {
+    const pct = (s.value / total * 100).toFixed(1);
+    return `<li><i style="background:${s.color}"></i>${s.name}<b>${fmt(s.value)}</b><span class="pct">${pct}%</span></li>`;
+  }).join('');
+}
+function confColor(c){ return c >= .9 ? 'var(--green)' : c >= .8 ? 'var(--yellow)' : 'var(--red)'; }
+function buildRow(r){
+  const row = document.createElement('div');
+  row.className = 'rt-row';
+  const stCls = { done:'s-ok', processing:'s-run', error:'s-err' }[r.status] || 's-ok';
+  const stTxt = t('common.status.' + r.status);
+  row.innerHTML =
+    `<span class="rt-time">${r.time}</span>` +
+    `<span class="rt-cat"><i style="background:${r.cat.color}"></i>${r.cat.name}</span>` +
+    `<span class="rt-conf" style="color:${confColor(r.conf)}">${(r.conf*100).toFixed(1)}%</span>` +
+    `<span class="rt-status ${stCls}">${stTxt}</span>`;
+  return row;
+}
+function renderRecent(){
+  const body = $('#rtBody');
+  body.innerHTML = '';
+  DATA.recent.forEach(r => body.appendChild(buildRow(r)));
+}
+function addRecord(){
+  const r = genRecord();
+  DATA.recent.unshift(r);
+  if (DATA.recent.length > 5) DATA.recent.length = 5;
+  const body = $('#rtBody');
+  const row = buildRow(r);
+  row.classList.add('enter');
+  body.prepend(row);
+  // 每次只插入 1 行 → 最多只移除 1 行（旧记录下滑淡出后再移除）。
+  // 注意：移除必须「异步执行」，绝不能用 while 同步判断 children.length——
+  // 因为 remove() 走 animationend/定时器，循环内长度不会减小，会导致死循环卡死页面。
+  if (body.children.length > 5){
+    const last = body.lastElementChild;
+    last.classList.add('leave');
+    const el = last;
+    const done = () => el.remove();
+    el.addEventListener('animationend', done, { once:true });
+    setTimeout(done, 600); // 兜底：动画未触发时仍移除
+  }
+}
+
+/* =====================================================================
+   实时检测窗口（requestAnimationFrame 驱动）
+   ===================================================================== */
+const Detect = {
+  boxes: [], rafId: null, last: 0, fps: 30, inferMs: 16,
+  spawn(){
+    if (this.boxes.length >= 3) return;
+    const c = pick(CLASSES);
+    this.boxes.push({
+      cls: c.label, cat: c.cat,
+      conf: rand(0.75, 0.99),
+      x: rand(0.06, 0.7), y: rand(0.08, 0.6),
+      w: rand(0.14, 0.26), h: rand(0.18, 0.32),
+      vx: rand(-0.014, 0.014), vy: rand(-0.010, 0.010),
+      born: performance.now(), life: rand(3, 6), el: null, dying: false,
+    });
+  },
+  frame(){
+    return {
+      boxes: this.boxes.map(b => ({
+        cls: b.cls, conf: +b.conf.toFixed(2),
+        x: +b.x.toFixed(3), y: +b.y.toFixed(3),
+        w: +b.w.toFixed(3), h: +b.h.toFixed(3),
+      })),
+      fps: Math.round(this.fps),
+      inferMs: +this.inferMs.toFixed(1),
+    };
+  },
+  loop(ts){
+    const now = ts;
+    const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
+    this.last = now;
+    // 性能字幕轻微波动
+    this.fps = clamp(this.fps + rand(-1.4, 1.4), 26, 48);
+    this.inferMs = clamp(rand(12, 24) + rand(-1, 1), 10, 32);
+    $('#hudFps').textContent = t('home.rec.hud', { fps: Math.round(this.fps), ms: this.inferMs.toFixed(1) });
+    // 移动 + 边界反弹
+    for (const b of this.boxes){
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < 0.02){ b.x = 0.02; b.vx *= -1; }
+      if (b.x + b.w > 0.95){ b.x = 0.95 - b.w; b.vx *= -1; }
+      if (b.y < 0.03){ b.y = 0.03; b.vy *= -1; }
+      if (b.y + b.h > 0.85){ b.y = 0.85 - b.h; b.vy *= -1; }
+      if (Math.random() < 0.008) b.conf = clamp(b.conf + rand(-0.04, 0.04), 0.7, 0.99);
+      if (Math.random() < 0.002){ b.vx = rand(-0.014, 0.014); b.vy = rand(-0.010, 0.010); }
+    }
+    // 过期淡出
+    for (const b of this.boxes){
+      if (!b.dying && (now - b.born) / 1000 > b.life){
+        b.dying = true;
+        if (b.el){
+          b.el.classList.add('dead');
+          const el = b.el;
+          setTimeout(() => el.remove(), 450);
+        }
+      }
+    }
+    this.boxes = this.boxes.filter(b => (now - b.born) / 1000 < b.life + 0.5);
+    // 维持 2~3 个框
+    while (this.boxes.length < 2) this.spawn();
+    if (this.boxes.length < 3 && Math.random() < 0.02) this.spawn();
+    this.render();
+    this.rafId = requestAnimationFrame(t => this.loop(t));
+  },
+  render(){
+    const win = $('#detectWindow');
+    const rw = win.clientWidth, rh = win.clientHeight;
+    for (const b of this.boxes){
+      if (!b.el){
+        b.el = document.createElement('div');
+        b.el.className = 'detect-box ' + CATS[b.cat].cls;
+        b.el.innerHTML = '<span class="db-label"></span>';
+        win.appendChild(b.el);
+      }
+      b.el.style.left   = (b.x * rw) + 'px';
+      b.el.style.top    = (b.y * rh) + 'px';
+      b.el.style.width  = (b.w * rw) + 'px';
+      b.el.style.height = (b.h * rh) + 'px';
+      b.el.querySelector('.db-label').textContent = `${b.cls} ${b.conf.toFixed(2)}`;
+    }
+  },
+};
+function startDetect(){
+  if (Detect.rafId) return;
+  Detect.last = performance.now();
+  Detect.rafId = requestAnimationFrame(t => Detect.loop(t));
+}
+function stopDetect(){
+  if (Detect.rafId){ cancelAnimationFrame(Detect.rafId); Detect.rafId = null; }
+}
+
+/* =====================================================================
+   定时器集中管理（页面隐藏时暂停）
+   ===================================================================== */
+const Timers = {
+  jobs: [],
+  running: false,
+  add(name, fn, ms){ this.jobs.push({ name, fn, ms, id: null }); },
+  /* 幂等：防止「后台标签页加载 → 切回前台」等场景下 startAll 被重复调用，
+     导致同一批 setInterval 创建两份、刷新节奏翻倍。 */
+  startAll(){
+    if (this.running) return;
+    this.running = true;
+    this.jobs.forEach(j => j.id = setInterval(j.fn, j.ms));
+  },
+  stopAll(){
+    this.running = false;
+    this.jobs.forEach(j => clearInterval(j.id));
+  },
+};
+function onVisibility(){
+  if (document.hidden){ Timers.stopAll(); stopDetect(); }
+  else { Timers.startAll(); startDetect(); }
+}
+document.addEventListener('visibilitychange', onVisibility);
+
+/* 每 2s：边缘节点状态波动 + 延迟点滚动 */
+function refreshEdge(){
+  const e = DATA.edge;
+  e.cpu   = clamp(e.cpu + rand(-9, 9), 14, 90);
+  e.mem   = clamp(e.mem + rand(-5, 5), 22, 86);
+  e.queue = Math.max(0, Math.round(e.queue + rand(-3.5, 3.5)));
+  e.temp  = clamp(e.temp + rand(-1.6, 1.6), 42, 74);
+  e.latency = clamp(rand(12, 30) + rand(-2, 2), 9, 42);
+  DATA.lat.push(e.latency); DATA.lat.shift();
+  renderEdge();
+  drawLat();
+}
+/* 每 3s：插入一条最近记录 */
+Timers.add('recent', addRecord, 3000);
+/* 每 2s：边缘节点 */
+Timers.add('edge', refreshEdge, 2000);
+/* 每 1s：北京时间时钟 */
+Timers.add('clock', renderClock, 1000);
+/* 每 4s：系统健康微调 */
+function refreshHealth(){
+  const h = DATA.health;
+  h.alerts = Math.max(1, Math.round(h.alerts + rand(-1, 1)));
+  h.robust = clamp(Math.round(h.robust + rand(-1, 1)), 84, 91);
+  h.map50  = clamp(h.map50 + rand(-0.002, 0.002), 0.795, 0.815);
+  DATA.logs.error = Math.max(12,  Math.round(DATA.logs.error + rand(-4, 4)));
+  DATA.logs.warn  = Math.max(30,  Math.round(DATA.logs.warn  + rand(-6, 6)));
+  DATA.logs.info  = Math.max(800, Math.round(DATA.logs.info  + rand(-60, 80)));
+  DATA.disk = clamp(DATA.disk + rand(-1.2, 1.2), 45, 88);
+  DATA.trend.pass.push(h.robust); DATA.trend.pass.shift();
+  DATA.trend.map.push(+h.map50.toFixed(4)); DATA.trend.map.shift();
+  renderHealth();
+  drawRingSweep($('#robustRing'), h.robust, 1);
+  drawTrend();
+}
+Timers.add('health', refreshHealth, 4000);
+/* 每 5s：今日计数轻微增长（当前小时柱 + 指标 + chips 联动） */
+function driftStats(){
+  const n = randInt(0, 3);
+  if (n > 0){
+    const cat = randInt(0, 3);
+    DATA.count += n;
+    DATA.todayByCat[cat] += n;
+    const now = nowHour();
+    DATA.hourly[now].total += n;
+    DATA.hourly[now].byCat[cat] += n;
+    sparkCount.push(sparkCount[sparkCount.length - 1] + n); sparkCount.shift();
+    drawBarChart();
+  }
+  DATA.fps = clamp(DATA.fps + rand(-3, 3), 28, 55);
+  DATA.confidence = clamp(DATA.confidence + rand(-0.3, 0.3), 90, 96);
+  sparkFps.push(DATA.fps); sparkFps.shift();
+  renderMetrics();
+  updateChips();
+  renderBarLegend();
+  drawSparkline($('#spark-count'), sparkCount, '#E8542F');
+  drawSparkline($('#spark-fps'), sparkFps, '#4C8DFF');
+}
+Timers.add('stats', driftStats, 5000);
+
+/* =====================================================================
+   交互：主题切换 / 导航 / 快捷入口 —— 已由 _shell.js 统一接管，此处移除
+   仅在主题变化时重绘图表（颜色取自 CSS 变量）
+   ===================================================================== */
+document.addEventListener('wv:theme', () => refreshCharts());
+
+/* =====================================================================
+   初始化
+   ===================================================================== */
+function refreshCharts(){
+  drawSparklines();
+  drawBarChart();
+  drawLat();
+  drawTrend();
+  drawDonutSweep($('#weekRing'), weekSegs(), 1);
+  drawRingSweep($('#robustRing'), DATA.health.robust, 1);
+}
+function renderAll(){
+  renderMetrics();
+  renderClock();
+  drawSparklines();
+  renderBarLegend();
+  drawBarChart();
+  updateChips();
+  renderEdge();
+  drawLat();
+  drawTrend();
+  renderWeekly();
+  renderHealth();
+  renderRecent();
+}
+function init(){
+  seedData();
+  renderAll();
+  animateRings();
+  Timers.startAll();
+  startDetect();
+  window.addEventListener('resize', refreshCharts);
+}
+init();
+
+/* ---------- 语言切换：重刷模块缓存文本 + 静态文本 + 全量重渲染 ---------- */
+function refreshLang(){
+  CATS.forEach(c => { c.name = t('common.cat.' + c.key); });   // 刷新模块缓存类别名
+  I18N.applyStatic();
+  renderAll();
+  animateRings();
+}
+document.addEventListener('wv:lang', refreshLang);
+
+})();
+</script>
+</body>
+</html>

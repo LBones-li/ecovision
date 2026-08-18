@@ -1,0 +1,8 @@
+{
+  "inference_avg_ms_gpu": 70.69,
+  "inference_min_ms": 45.09,
+  "theoretical_fps": 14.1,
+  "device": "gpu",
+  "imgsz": 640,
+  "ws_p95_ms_spike": 24.72
+}

@@ -1,0 +1,38 @@
+# 后端依赖清单
+
+> 对应 CLAUDE.md「快速开始 · 依赖」。后端依赖分两层：**推理层**（conda 环境）与 **API 层**（uv）。
+> ⚠️ 前端依赖见 `frontend/web/package.json`；本清单仅覆盖后端。
+
+## 一、推理层（conda 环境）
+
+模型推理依赖由 conda 环境管理，GPU 环境 `waste-yolo-gpu`（无 GPU 用 `waste-yolo-py312`）：
+
+- torch（GPU 环境 2.5.1+cu121，CUDA 12.1）
+- ultralytics（YOLO 推理，`yolo_service`）
+- opencv-python（图像采集/处理，`camera_service`）
+- numpy
+- Pillow（标注图生成）
+
+> 以现有 conda 环境为准，不在此逐版本锁定；验证脚本直调 `D:/Anaconda/envs/waste-yolo-gpu/python.exe`（避开 conda run 的 Windows GBK 编码坑）。
+
+## 二、API 层（uv，`backend/pyproject.toml`）
+
+```bash
+cd backend && uv sync
+```
+
+- fastapi>=0.115.0
+- uvicorn[standard]>=0.30.0
+- websockets>=12.0
+- python-multipart>=0.0.9
+- pydantic-settings>=2.4.0
+- requires-python >= 3.12
+
+> ⚠️ uvicorn 必须单 worker（--workers 1）：训练状态已持久化到 training_tasks 表（RA-11），但模型缓存仍为进程内内存态。
+
+## 三、测试
+
+```bash
+cd test
+python -m unittest discover -s . -v   # path_setup.py 自动注入 backend 导入路径
+```

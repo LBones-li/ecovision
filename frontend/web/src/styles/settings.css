@@ -1,0 +1,242 @@
+/* ===== 设置页（Settings + 用户域）===== */
+.page-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .settings-grid { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: var(--colorBgContainer, #17171b);
+  border: 1px solid var(--colorBorder, rgba(255, 255, 255, 0.06));
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.card-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 6px 0 12px;
+}
+
+.sec-bar {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--colorPrimary, #e8542f);
+}
+
+.frow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--colorBorder, rgba(255, 255, 255, 0.06));
+}
+
+.frow:last-child {
+  border-bottom: none;
+}
+
+/* slider 单元格：flex 占余宽 + 最小宽度，避免两端 marks 刻度标签重叠/溢出 */
+.slider-cell {
+  flex: 1;
+  min-width: 140px;
+  padding: 2px 6px;
+}
+
+.slider-cell .ant-slider {
+  margin: 0 10px;
+}
+
+.f-lab {
+  flex: 1;
+  min-width: 0;
+}
+
+.f-lab span {
+  font-size: 13px;
+  display: block;
+}
+
+.f-lab small {
+  display: block;
+  font-size: 11px;
+  color: var(--colorTextTertiary, #8a8a93);
+  margin-top: 2px;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: right;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.avatar64 {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #e8542f, #ff6b4a);
+  flex-shrink: 0;
+}
+
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.acct-label {
+  color: var(--colorTextTertiary, #8a8a93);
+  white-space: nowrap;
+}
+
+.acct-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--colorTextSecondary, #b8b8c0);
+}
+
+.nick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nick-label {
+  font-size: 12px;
+  color: var(--colorTextTertiary, #8a8a93);
+  white-space: nowrap;
+}
+
+.identity {
+  font-size: 12px;
+  color: var(--colorSuccess, #3ddc84);
+}
+
+.mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.mini-kpi {
+  text-align: center;
+  background: var(--colorFillSecondary, #1e1e23);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.mini-kpi span {
+  display: block;
+  font-size: 11px;
+  color: var(--colorTextTertiary, #8a8a93);
+}
+
+.mini-kpi b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--colorBorder, rgba(255, 255, 255, 0.06));
+}
+
+.dev-row:last-child {
+  border-bottom: none;
+}
+
+.dev-os {
+  display: block;
+  font-size: 11px;
+  color: var(--colorTextTertiary, #8a8a93);
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 90px 60px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--colorBorder, rgba(255, 255, 255, 0.06));
+}
+
+.log-row:last-child {
+  border-bottom: none;
+}
+
+.scope-row {
+  font-size: 12px;
+  color: var(--colorTextTertiary, #8a8a93);
+}
+
+.log-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--colorBorder, rgba(255, 255, 255, 0.06));
+}
+
+.log-item:last-child {
+  border-bottom: none;
+}
+
+.log-item span:last-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

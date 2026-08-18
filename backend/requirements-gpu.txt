@@ -1,0 +1,9 @@
+# 推理层依赖锁定（conda 环境 waste-yolo-gpu，2026-08-18 实测）
+# ⚠️ PyTorch 单独安装，GPU/CPU 命令见 开发文档/环境搭建.md：
+#   GPU: pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+#   CPU: pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1
+ultralytics==8.4.114
+opencv-python==4.14.0.94
+numpy==2.5.1
+pillow==12.3.0
+PyYAML==6.0.3

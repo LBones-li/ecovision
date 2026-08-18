@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<!--
+  ================================================================
+  历史记录页 历史记录.html ｜ 垃圾分类识别系统（演示版 · 全部假数据）
+  单文件交付：内联 CSS + JS，图表/缩略图均为原生 canvas 或 CSS 绘制，无外部依赖。
+  打开方式：浏览器直接打开本文件即可。
+
+  ─────────────────────────────────────────────
+  【组件清单】(为后续 React 复现)
+  1  Sidebar      左侧 88px 图标导航（当前页 🕘 橙底高亮）
+  2  Topbar       顶栏（系统名小字 + 页面名大字 / 月亮 / 铃铛红点 / 橙头像）
+  3  ToolbarCard  工具条卡：来源分段(计数徽章) + 日期分段(今天/近7天/近30天/自定义) + 搜索框 + 视图切换 + 导出CSV
+  4  SessCard     会话聚合卡（列表视图置顶，按会话分组，行点击 200ms 下滑展开子记录）
+  5  TableCard    明细表卡（时间/来源/类别/置信度/会话id/缩略图/状态，时间·置信度可排序，行点击开抽屉）
+  6  WallCard     缩略图墙视图（6 列网格，替换列表视图，左缘来源色条 + 底渐变字幕 + 来源徽章）
+  7  DetailDrawer 详情抽屉（从右滑入 420px，16:9 检测画布 + 信息行 + 同会话记录横条）
+  8  SummaryCard  筛选结果概览（共 N 条 / 来源占比堆叠条 / 平均置信度 / 告警数）
+  9  SourceCard   来源构成（⚡实时 / ⬆上传 今日条数 + sparkline）
+  10 CatTopCard   类别 TOP（四类圆头横条 + 条数）
+  11 AlertCard    告警与低置信 mini 列表（最多 6 条，点击定位抽屉）
+  12 EmptyState   空状态插画 + "该条件下暂无记录" + 清除筛选
+  13 通用          Badge / 分段控件 / SortHeader / Thumb36 缩略块 / WallItem / Pagination
+
+  ─────────────────────────────────────────────
+  【状态清单】(统一挂在 state 对象下)
+  - source       来源筛选: 'all'|'realtime'|'upload'
+  - range        日期范围: 'today'|'7d'|'30d'|'custom'
+  - custom       { from, to } 自定义日期 (YYYY-MM-DD)
+  - kw           搜索关键字（匹配 类别/会话id/时间/文件名）
+  - sortKey      'time'|'conf'   sortDir 'asc'|'desc'
+  - view         'list'|'wall'（列表 / 缩略图墙）
+  - filtered[]   当前筛选排序后的记录全集
+  - limit        已展示条数（分页，每次 +20）
+  - expand{}     sid → 会话是否展开
+  - drawer       null | 当前抽屉打开的记录 id
+  - highlightId  主表/墙高亮行 id（抽屉打开时）
+  - expand 卡折叠、autoLoadPending 触底加载防抖
+
+  ─────────────────────────────────────────────
+  【API 清单】(window.API，全部假数据模拟，注明将来后端路径)
+  - API.getHistory(q)   → GET /api/history?source=&range=&kw=&sort=&page=&size=  分页记录
+  - API.getSession(sid) → GET /api/history/session/{sid}                         单会话全部记录
+  - API.getDetail(id)   → GET /api/history/{id}                                  单条详情
+  - API.getSummary(q)   → GET /api/history/summary?source=&range=&kw=            筛选结果概览
+  - API.exportCSV(q)    → GET /api/history/export?source=&range=&kw=             导出(≤1000行,注入防护)
+  ================================================================
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="history.title">垃圾分类识别系统 · 历史记录</title>
+<!-- 主题预置 + 统一外壳样式（body.light 待 DOM 就绪再补，避免闪烁） -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light'){document.documentElement.setAttribute('data-theme','light');var _f=function(){document.body.classList.add('light');};if(document.body)_f();else document.addEventListener('DOMContentLoaded',_f);}}catch(e){}</script>
+<link rel="stylesheet" href="_shell.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0B0B0D; --card:#17171B; --block:#1E1E23;
+    --line:rgba(255,255,255,.06);
+    --tx1:#F5F5F7; --tx2:#B8B8C0; --tx3:#8A8A93;
+    --orange:#E8542F; --green:#3DDC84; --yellow:#F5B841; --red:#FF4D4F; --blue:#4C8DFF;
+  }
+  html,body { background:var(--bg); color:var(--tx1); }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; font-size:13px; -webkit-font-smoothing:antialiased; }
+  button { font-family:inherit; color:inherit; }
+  .mono { font-variant-numeric:tabular-nums; }
+
+  /* ── 骨架：侧栏 / 顶栏 / 内容两列布局 均由统一外壳 _shell.css 提供 ── */
+
+  /* ── 卡片 / 通用 ── */
+  .card { background:var(--card); border-radius:14px; padding:16px; }
+  .card-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; }
+  .card-title { font-size:15px; font-weight:700; }
+  .card-sub { font-size:11px; color:var(--tx3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:6px; line-height:1.6; white-space:nowrap; }
+  .badge-gray   { background:rgba(138,138,147,.14); color:var(--tx3); }
+  .badge-blue   { background:rgba(76,141,255,.14);  color:var(--blue); }
+  .badge-green  { background:rgba(61,220,132,.14);  color:var(--green); }
+  .badge-red    { background:rgba(255,77,79,.14);   color:var(--red); }
+  .badge-yellow { background:rgba(245,184,65,.14);  color:var(--yellow); }
+  .badge-realtime { background:rgba(232,84,47,.14); color:#E8542F; }
+  .badge-upload   { background:rgba(76,141,255,.14); color:var(--blue); }
+  .cat-dot { display:inline-block; width:8px; height:8px; border-radius:2px; vertical-align:1px; }
+  .btn { border:none; cursor:pointer; border-radius:10px; font-size:12px; padding:8px 16px; transition:background .15s,color .15s; }
+  .btn-ghost { background:transparent; border:1px solid rgba(255,255,255,.12); color:var(--tx2); }
+  .btn-ghost:hover { background:var(--block); color:var(--tx1); }
+  .btn-ghost:disabled { opacity:.45; cursor:not-allowed; }
+
+  /* ── A 工具条 ── */
+  .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .seg { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .seg-item { border:none; background:transparent; color:var(--tx3); font-size:12px; padding:6px 13px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:7px; }
+  .seg-item:hover { color:var(--tx2); }
+  .seg-item.active { background:var(--orange); color:#fff; }
+  .seg-item .cnt { font-size:10px; padding:1px 7px; border-radius:99px; font-variant-numeric:tabular-nums; }
+  .seg-item.active .cnt { background:rgba(255,255,255,.18); color:#fff; }
+  .tabs { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .tab { border:none; background:transparent; color:var(--tx3); font-size:12px; padding:5px 13px; border-radius:8px; cursor:pointer; }
+  .tab:hover { color:var(--tx2); }
+  .tab.active { background:var(--orange); color:#fff; }
+  .date-wrap { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tx3); }
+  .date-input { background:var(--block); border:1px solid var(--line); color:var(--tx1); border-radius:8px; font-size:12px; padding:6px 10px; outline:none; color-scheme:dark; }
+  .search-input { background:var(--block); border:1px solid var(--line); color:var(--tx1); border-radius:8px; font-size:12px; padding:7px 12px; outline:none; width:180px; }
+  .search-input::placeholder { color:var(--tx3); }
+  .flex-sp { flex:1; }
+  .view-toggle { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .vbtn { border:none; background:transparent; color:var(--tx3); font-size:13px; width:34px; height:28px; border-radius:8px; cursor:pointer; }
+  .vbtn.active { background:var(--orange); color:#fff; }
+
+  /* ── B 会话聚合 ── */
+  .sess-list { max-height:400px; overflow:auto; }
+  .sess-row {
+    display:flex; align-items:center; gap:12px; padding:10px 8px; border-bottom:1px solid var(--line);
+    cursor:pointer; border-radius:8px; transition:background .15s;
+  }
+  .sess-row:hover { background:var(--block); }
+  .sess-sid { color:var(--tx2); font-size:12px; min-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sess-time, .sess-dur, .sess-cnt { color:var(--tx3); font-size:12px; }
+  .sess-time { width:110px; }
+  .sess-dur { width:60px; }
+  .sess-cnt { width:70px; }
+  .sess-top { color:var(--tx2); font-size:12px; width:56px; }
+  .sess-conf { color:var(--tx1); font-size:12px; width:44px; text-align:right; }
+  .chev { margin-left:auto; color:var(--tx3); transition:transform .2s; font-size:14px; }
+  .chev.open { transform:rotate(90deg); }
+  .sess-sub { max-height:0; overflow:hidden; transition:max-height .2s ease; background:rgba(255,255,255,.015); border-radius:0 0 8px 8px; }
+  .sub-row {
+    display:flex; align-items:center; gap:12px; padding:7px 8px 7px 40px; border-bottom:1px solid rgba(255,255,255,.04);
+    cursor:pointer; font-size:12px; color:var(--tx2); border-radius:8px;
+  }
+  .sub-row:hover { background:var(--block); }
+  .sub-row .conf { color:var(--tx1); width:52px; text-align:right; }
+  .sub-row .mono:first-child { width:74px; color:var(--tx3); }
+  .sess-card-foot { padding:8px 0 0; font-size:11px; color:var(--tx3); border-top:1px solid var(--line); margin-top:4px; }
+
+  /* ── C 明细表 ── */
+  .tbl-wrap { overflow:hidden; border-radius:10px; }
+  table { width:100%; border-collapse:separate; border-spacing:0; }
+  thead th { text-align:left; font-size:11px; font-weight:500; color:var(--tx3); background:var(--block); padding:8px 10px; white-space:nowrap; user-select:none; }
+  thead th[data-sort] { cursor:pointer; }
+  thead th[data-sort]:hover { color:var(--tx1); }
+  .sortic { font-size:10px; margin-left:4px; color:var(--tx2); }
+  thead th:first-child { border-radius:8px 0 0 8px; }
+  thead th:last-child { border-radius:0 8px 8px 0; }
+  tbody td { padding:8px 10px; font-size:12px; color:var(--tx2); border-bottom:1px solid var(--line); }
+  tbody tr:last-child td { border-bottom:none; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:var(--block); }
+  tbody tr.hl td { background:rgba(232,84,47,.08); }
+  tbody td:first-child { color:var(--tx1); }
+  tbody td.conf { font-weight:600; }
+  .thumb36 { width:36px; height:36px; border-radius:8px; background:linear-gradient(145deg,#202025,#141418); border-left:2px solid var(--edge); display:grid; place-items:center; font-size:13px; color:var(--tx2); }
+
+  /* ── E 缩略图墙 ── */
+  .wall-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; }
+  @media (max-width:1200px){ .wall-grid{ grid-template-columns:repeat(4,1fr); } }
+  @media (max-width:700px){ .wall-grid{ grid-template-columns:repeat(2,1fr); } }
+  .wall-item {
+    position:relative; aspect-ratio:4/3; border-radius:10px; cursor:pointer;
+    background:linear-gradient(145deg,#202025,#101014);
+    border-left:2px solid var(--edge); overflow:hidden;
+    transition:transform .15s;
+  }
+  .wall-item:hover { transform:translateY(-2px); }
+  .wall-item.hl { outline:2px solid rgba(232,84,47,.5); outline-offset:1px; }
+  .mini-badge { position:absolute; top:6px; left:6px; font-size:10px; padding:1px 6px; }
+  .wall-cap {
+    position:absolute; left:0; right:0; bottom:0; padding:14px 8px 7px;
+    display:flex; align-items:center; gap:6px; font-size:11px; color:var(--tx1);
+    background:linear-gradient(transparent, rgba(0,0,0,.78));
+  }
+  .wall-cap b { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .wall-cap .cat-dot { width:7px; height:7px; }
+
+  /* ── 空状态 / 加载更多 ── */
+  .empty-state { text-align:center; padding:56px 16px; color:var(--tx3); }
+  .empty-ico { font-size:44px; margin-bottom:12px; opacity:.6; }
+  .empty-state p { font-size:13px; margin-bottom:16px; }
+  .load-wrap { text-align:center; padding-top:16px; }
+  #loadMoreWrap { display:flex; justify-content:center; padding-top:4px; }
+
+  /* ── 右栏 F 概览 ── */
+  .sum-total { font-size:13px; color:var(--tx3); margin-bottom:2px; }
+  .sum-total b { font-size:32px; font-weight:700; color:var(--tx1); margin:0 6px; }
+  .sum-bar { display:flex; height:10px; border-radius:99px; overflow:hidden; background:var(--block); margin:12px 0 8px; }
+  .sum-bar i.rt { background:#E8542F; } .sum-bar i.up { background:var(--blue); }
+  .sum-legend { display:flex; justify-content:space-between; font-size:11px; color:var(--tx3); margin-bottom:12px; }
+  .sum-legend b { color:var(--tx1); font-variant-numeric:tabular-nums; }
+  .sum-kpis { display:flex; gap:16px; padding-top:10px; border-top:1px solid var(--line); }
+  .sum-kpis > div { flex:1; }
+  .sum-kpis span { display:block; font-size:11px; color:var(--tx3); margin-bottom:4px; }
+  .sum-kpis b { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .sum-kpis .sum-alert { color:var(--red); }
+
+  /* ── 右栏 G 来源构成 ── */
+  .src-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .src-row:last-child { border-bottom:none; }
+  .src-row.dim { opacity:.35; transition:opacity .3s; }
+  .src-ico { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-size:14px; flex-shrink:0; }
+  .sr-info { flex:1; min-width:0; }
+  .sr-name { font-size:13px; color:var(--tx1); }
+  .sr-cnt { font-size:11px; color:var(--tx3); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .sr-spark { width:96px; height:30px; display:block; flex-shrink:0; }
+
+  /* ── 右栏 H 类别 TOP ── */
+  .cat-row { margin-bottom:12px; }
+  .cat-row:last-child { margin-bottom:0; }
+  .cat-hd { display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px; }
+  .cat-hd span:first-child { color:var(--tx2); }
+  .cat-hd .mono { color:var(--tx1); }
+  .bar-h { height:6px; background:var(--block); border-radius:99px; overflow:hidden; }
+  .bar-h i { display:block; height:100%; border-radius:99px; transition:width .4s ease; }
+
+  /* ── 右栏 I 告警与低置信 ── */
+  .alert-item { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:8px; font-size:12px; color:var(--tx2); cursor:pointer; border-bottom:1px solid rgba(255,255,255,.04); }
+  .alert-item:hover { background:var(--block); }
+  .alert-item b { margin-left:auto; color:var(--tx1); font-variant-numeric:tabular-nums; }
+  .alert-item .mono { color:var(--tx3); }
+  .alert-empty { padding:12px 0; text-align:center; font-size:12px; color:var(--tx3); }
+
+  /* ── D 详情抽屉 ── */
+  .drawer-mask { position:fixed; inset:0; background:rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .28s; z-index:70; }
+  .drawer-mask.open { opacity:1; pointer-events:auto; }
+  .drawer {
+    position:fixed; top:0; right:0; height:100vh; width:420px; z-index:80;
+    background:var(--card); border-left:1px solid rgba(255,255,255,.08);
+    transform:translateX(105%); transition:transform .28s ease;
+    overflow-y:auto; padding:18px;
+  }
+  .drawer.open { transform:translateX(0); }
+  @media (max-width:900px){ .drawer{ width:100%; } }
+  .drawer-hd { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .drawer-sub { font-size:11px; color:var(--tx3); margin-bottom:4px; }
+  .drawer-title { font-size:19px; font-weight:700; display:flex; align-items:center; gap:10px; }
+  .drw-conf { font-size:14px; color:var(--blue); font-variant-numeric:tabular-nums; }
+  .drawer-close { background:none; border:none; color:var(--tx3); font-size:18px; cursor:pointer; padding:4px 8px; border-radius:8px; }
+  .drawer-close:hover { background:var(--block); color:var(--tx1); }
+  .drawer-canvas-box { position:relative; width:100%; aspect-ratio:16/9; border-radius:12px; overflow:hidden; background:#000; margin-bottom:16px; }
+  .drawer-canvas-box canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .drawer-info { display:flex; flex-direction:column; gap:2px; margin-bottom:18px; }
+  .drawer-info > div { display:flex; justify-content:space-between; align-items:center; padding:7px 4px; border-bottom:1px solid var(--line); font-size:12px; }
+  .drawer-info > div:last-child { border-bottom:none; }
+  .drawer-info span { color:var(--tx3); }
+  .drawer-info b { color:var(--tx1); font-weight:600; }
+  .drawer-sec { font-size:13px; font-weight:700; margin-bottom:10px; }
+  .drawer-strip { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .strip-item {
+    position:relative; flex-shrink:0; width:76px; aspect-ratio:4/3; border-radius:8px; cursor:pointer;
+    background:linear-gradient(145deg,#202025,#101014); border-left:2px solid var(--edge); overflow:hidden;
+  }
+  .strip-item.active { outline:2px solid var(--orange); outline-offset:1px; }
+  .si-cap { position:absolute; left:0; right:0; bottom:0; padding:10px 6px 4px; display:flex; align-items:center; gap:4px; font-size:10px; color:var(--tx1); background:linear-gradient(transparent,rgba(0,0,0,.78)); }
+  .si-cap b { margin-left:auto; font-variant-numeric:tabular-nums; }
+
+  /* ── 淡入 ── */
+  @keyframes fadeIn { from{opacity:.35; transform:translateY(4px);} to{opacity:1; transform:none;} }
+  .reflow { animation:fadeIn .3s ease; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 统一外壳：侧边栏 + 顶栏由 _shell.js 注入 -->
+  <aside class="sidebar" id="shellSidebar"></aside>
+  <div class="wrap">
+    <header class="topbar" id="shellTopbar"></header>
+
+    <div class="content">
+      <main class="main-col">
+        <!-- A 工具条 -->
+        <section class="card">
+          <div class="toolbar">
+            <div class="seg" id="sourceSeg"></div>
+            <div class="tabs" id="rangeTabs"></div>
+            <div class="date-wrap" id="dateWrap" hidden>
+              <input type="date" class="date-input" id="dateFrom">
+              <span data-i18n="history.range.to">至</span>
+              <input type="date" class="date-input" id="dateTo">
+            </div>
+            <input type="text" class="search-input" id="searchInput" placeholder="搜索 类别/会话/文件名…" data-i18n-ph="history.searchPh">
+            <span class="flex-sp"></span>
+            <div class="view-toggle">
+              <button class="vbtn active" id="btnViewList" title="列表视图" data-i18n-t="history.view.list">☰</button>
+              <button class="vbtn" id="btnViewWall" title="缩略图墙" data-i18n-t="history.view.wall">▦</button>
+            </div>
+            <button class="btn btn-ghost" id="btnExport" data-i18n="history.export">导出 CSV</button>
+          </div>
+        </section>
+
+        <!-- 列表视图：B 会话聚合 + C 明细表 -->
+        <div id="viewList">
+          <section class="card" id="cardSess">
+            <div class="card-hd">
+              <span class="card-title" data-i18n="history.sessTitle">会话聚合</span>
+              <span class="card-sub" data-i18n="history.sessSub">点击会话行展开记录 · 点击记录打开详情</span>
+              <button class="btn btn-ghost" id="sessToggle" data-i18n="history.sessCollapse">折叠</button>
+            </div>
+            <div class="sess-list" id="sessList"></div>
+          </section>
+
+          <section class="card" id="cardTable">
+            <div class="card-hd"><span class="card-title" data-i18n="history.tblTitle">明细记录</span><span class="card-sub" id="tblSub"></span></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr>
+                  <th data-sort="time"><span data-i18n="history.th.time">时间</span><span class="sortic"></span></th>
+                  <th data-i18n="history.th.src">来源</th><th data-i18n="history.th.cat">类别</th>
+                  <th data-sort="conf"><span data-i18n="history.th.conf">置信度</span><span class="sortic"></span></th>
+                  <th data-i18n="history.th.sid">会话 id</th><th data-i18n="history.th.thumb">缩略图</th><th data-i18n="history.th.status">状态</th>
+                </tr></thead>
+                <tbody id="tblBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- 缩略图墙视图：E -->
+        <div id="viewWall" hidden>
+          <section class="card">
+            <div class="card-hd"><span class="card-title" data-i18n="history.wallTitle">缩略图墙</span><span class="card-sub" data-i18n="history.wallSub">点击缩略图打开详情</span></div>
+            <div class="wall-grid" id="wallGrid"></div>
+          </section>
+        </div>
+
+        <!-- 空状态 -->
+        <div id="emptyState" class="empty-state" hidden>
+          <div class="empty-ico">🕳️</div>
+          <p data-i18n="history.empty">该条件下暂无记录</p>
+          <button class="btn btn-ghost" id="btnClear" data-i18n="history.clearFilter">清除筛选</button>
+        </div>
+
+        <!-- 加载更多 -->
+        <div id="loadMoreWrap" class="load-wrap">
+          <button class="btn btn-ghost" id="btnLoadMore">加载更多</button>
+        </div>
+      </main>
+
+      <!-- 右栏 -->
+      <aside class="right-col">
+        <!-- F 筛选结果概览 -->
+        <section class="card" id="cardSummary">
+          <div class="card-hd"><span class="card-title" data-i18n="history.summaryTitle">筛选结果概览</span><span class="card-sub" data-i18n="history.summarySub">随筛选实时变化</span></div>
+          <div class="sum-total"><span data-i18n="history.sumPrefix">共</span><b id="sumTotal">0</b><span data-i18n="history.sumSuffix">条</span></div>
+          <div class="sum-bar" id="sumBar"></div>
+          <div class="sum-legend"><span><span data-i18n="history.sumLegend.rt">⚡ 实时</span> <b id="sumRt">0</b></span><span><span data-i18n="history.sumLegend.up">⬆ 上传</span> <b id="sumUp">0</b></span></div>
+          <div class="sum-kpis">
+            <div><span data-i18n="history.sumAvgConf">平均置信度</span><b id="sumConf" class="mono">—</b></div>
+            <div><span data-i18n="history.sumAlerts">告警数</span><b id="sumAlert" class="sum-alert mono">0</b></div>
+          </div>
+        </section>
+
+        <!-- G 来源构成 -->
+        <section class="card" id="cardSource">
+          <div class="card-hd"><span class="card-title" data-i18n="history.srcTitle">来源构成</span></div>
+          <div id="srcRows"></div>
+        </section>
+
+        <!-- H 类别 TOP -->
+        <section class="card" id="cardCat">
+          <div class="card-hd"><span class="card-title" data-i18n="history.catTopTitle">类别 TOP</span></div>
+          <div id="catTop"></div>
+        </section>
+
+        <!-- I 告警与低置信 -->
+        <section class="card" id="cardAlerts">
+          <div class="card-hd"><span class="card-title" data-i18n="history.alertsTitle">告警与低置信</span><span class="badge badge-red" data-i18n="history.alertsBadge">告警</span></div>
+          <div id="alertList"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- D 详情抽屉 -->
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-hd">
+    <div>
+      <div class="drawer-sub" id="drawerSub"></div>
+      <div class="drawer-title" id="drawerTitle"></div>
+    </div>
+    <button class="drawer-close" id="drawerClose" title="关闭" data-i18n-t="history.drawer.close">✕</button>
+  </div>
+  <div class="drawer-canvas-box"><canvas id="drawerCanvas"></canvas></div>
+  <div class="drawer-info" id="drawerInfo"></div>
+  <div class="drawer-sec" data-i18n="history.drawer.sameSession">同会话记录</div>
+  <div class="drawer-strip" id="drawerStrip"></div>
+</aside>
+
+<script src="_i18n.js"></script>
+<script src="_shell.js"></script>
+<script>
+/* ================= 工具 ================= */
+const t  = I18N.t.bind(I18N);   // 动态文本翻译
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const round2 = v => Math.round(v*100)/100;
+const fmt = n => Number(n).toLocaleString('en-US');
+const pad2 = n => String(n).padStart(2,'0');
+const DAY = 86400000;
+function seeded(seed){ let s = seed>>>0 || 1; return () => { s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+function startOfDay(ts){ const d=new Date(ts); d.setHours(0,0,0,0); return d.getTime(); }
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escCsv(v){ const s=String(v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }
+function fmtHM(ts){ const d=new Date(ts); return pad2(d.getHours())+':'+pad2(d.getMinutes()); }
+function fmtDur(sec){ return sec>=60 ? (sec/60).toFixed(1)+'m' : sec.toFixed(1)+'s'; }
+
+/* ================= 常量：分类 / 来源 ================= */
+const CATS = ['recyclable','kitchen','harmful','other'];
+const CAT = {
+  recyclable:{ label:t('common.cat.recyclable'), color:'#3DDC84' },
+  kitchen:   { label:t('common.cat.kitchen'),    color:'#F5B841' },
+  harmful:   { label:t('common.cat.harmful'),    color:'#FF4D4F' },
+  other:     { label:t('common.cat.other'),      color:'#4C8DFF' },
+};
+const SRC = {
+  realtime:{ label:t('common.src.realtime'), icon:'⚡', color:'#E8542F', cls:'badge-realtime' },
+  upload:  { label:t('common.src.upload'),   icon:'⬆', color:'#4C8DFF', cls:'badge-upload' },
+};
+// 抽屉画布上的英文类名（同首页视频窗标签）
+const CLS = { recyclable:'plastic', kitchen:'leftover', harmful:'battery', other:'paper' };
+// 实时：厨余/其他偏多；上传：类别均衡
+const CAT_W = {
+  realtime:{ recyclable:.23, kitchen:.33, harmful:.12, other:.32 },
+  upload:  { recyclable:.31, kitchen:.21, harmful:.25, other:.23 },
+};
+
+/* ================= 假数据生成（双流性格） =================
+   实时：06-22 秒级连续密集；上传：工作时段 3-6 条成簇。
+   置信度：实时 0.55-0.95（略低于 0.60 以产生"低置信"黄徽章），上传 0.80-0.99。 */
+function genAll(){
+  const now = Date.now();
+  const sessions = [];
+  let rid = 0;
+  for (let d=29; d>=0; d--){
+    const dayStart = startOfDay(now) - d*DAY;
+    const r = seeded(d+1);
+    const isToday = d===0;
+    // —— 实时会话：连续密集 ——
+    const rtSessions = isToday ? 4 : 2 + (r()*3|0);
+    for (let i=0;i<rtSessions;i++){
+      const hour = 7 + (r()*15|0), min = r()*59|0;
+      let t = dayStart + (hour*60+min)*60000;
+      const n = isToday ? 6 + (r()*5|0) : 4 + (r()*7|0);
+      const sid = 'S'+fmtDate(dayStart).replace(/-/g,'')+'_'+pad2(hour)+pad2(min)+'_'+i;
+      const recs = [];
+      for (let j=0;j<n;j++){
+        recs.push(mkRec(sid,'realtime', t, r, ++rid));
+        t += (1 + r()*2)*1000;                    // 1-3s 一条
+      }
+      sessions.push({ sid, source:'realtime', start:recs[0].ts, end:recs[n-1].ts, records:recs });
+    }
+    // —— 上传会话：成簇批次 ——
+    const upSessions = isToday ? 3 : 1 + (r()*3|0);
+    for (let i=0;i<upSessions;i++){
+      const hour = 9 + (r()*9|0), min = r()*59|0;
+      const t0 = dayStart + (hour*60+min)*60000;
+      const n = 3 + (r()*4|0);
+      const sid = 'S'+fmtDate(dayStart).replace(/-/g,'')+'_U'+pad2(hour)+pad2(min)+'_'+i;
+      const recs = [];
+      for (let j=0;j<n;j++){
+        recs.push(mkRec(sid,'upload', t0 + j*1200, r, ++rid));
+      }
+      sessions.push({ sid, source:'upload', start:recs[0].ts, end:recs[n-1].ts, records:recs });
+    }
+  }
+  const records = sessions.flatMap(s=>s.records);
+  return { sessions, records };
+}
+function mkRec(sid, source, ts, r, id){
+  const cat = pickCat(source, r);
+  const conf = round2(source==='realtime' ? .55 + r()*.40 : .80 + r()*.19);
+  return {
+    id:'r_'+id, ts,
+    date:fmtDate(ts), time:fmtTime(ts),
+    source, sid, cat, conf,
+    file: source==='upload' ? `batch_${sid.slice(2,8)}_${id%9+1}.jpg` : null,
+    alert: cat==='harmful',
+    low: conf < .60,
+    dur: source==='realtime' ? Math.round(15 + r()*12) : Math.round(160 + r()*220),
+    box: { x:round2(.08+r()*.6), y:round2(.10+r()*.5), w:round2(.14+r()*.22), h:round2(.14+r()*.20) },
+  };
+}
+function pickCat(src, r){
+  const w = CAT_W[src]; let x=r(), acc=0;
+  for (const c of CATS){ acc+=w[c]; if (x<=acc) return c; }
+  return 'other';
+}
+function fmtDate(ts){ const d=new Date(ts); return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function fmtTime(ts){ const d=new Date(ts); return pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds()); }
+
+/* 生成全部数据 */
+const ALL = genAll();
+const ALL_SESSIONS = ALL.sessions;
+const ALL_RECORDS = ALL.records;
+const REC_IDX = {};
+ALL_RECORDS.forEach(r => REC_IDX[r.id] = r);
+const SESS_MAP = {};
+ALL_SESSIONS.forEach(s => SESS_MAP[s.sid] = s.records);
+function recordById(id){ return REC_IDX[id]; }
+function sessionRecords(sid){ return SESS_MAP[sid] || []; }
+
+/* ================= API 封装（假数据，注明后端路径） ================= */
+const API = {
+  // 分页历史；TODO 替换为 GET /api/history?source=&range=&kw=&sort=&page=&size=
+  getHistory(q){
+    const { page=1, size=20 } = q;
+    const start = (page-1)*size;
+    return Promise.resolve({ page:state.filtered.slice(start, start+size), total:state.filtered.length });
+  },
+  // 单会话记录；TODO 替换为 GET /api/history/session/{sid}
+  getSession(sid){ return Promise.resolve({ sid, records:sessionRecords(sid) }); },
+  // 单条详情；TODO 替换为 GET /api/history/{id}
+  getDetail(id){ return Promise.resolve(recordById(id)); },
+  // 筛选概览；TODO 替换为 GET /api/history/summary?source=&range=&kw=
+  getSummary(q){
+    const rt = state.filtered.filter(r=>r.source==='realtime').length;
+    const up = state.filtered.length - rt;
+    const avg = state.filtered.length ? state.filtered.reduce((s,r)=>s+r.conf,0)/state.filtered.length : 0;
+    return Promise.resolve({ total:state.filtered.length, rt, up, avgConf:avg, alerts:state.filtered.filter(r=>r.alert).length });
+  },
+  // 导出 CSV；TODO 替换为 GET /api/history/export?source=&range=&kw=
+  exportCSV(q){ exportCsv(); return Promise.resolve({ rows: Math.min(state.filtered.length, 1000) }); },
+};
+
+/* ================= 全局状态 ================= */
+const state = {
+  source:'all', range:'today', custom:{from:'', to:''}, kw:'',
+  sortKey:'time', sortDir:'desc',
+  view:'list',
+  filtered:[], limit:20,
+  expand:{}, collapsed:false,
+  drawer:null, highlightId:null,
+};
+
+/* ================= 筛选 ================= */
+function inRange(ts){
+  const now = Date.now();
+  if (state.range==='today') return ts >= startOfDay(now);
+  if (state.range==='7d')    return ts >= now - 7*DAY;
+  if (state.range==='30d')   return ts >= now - 30*DAY;
+  if (state.range==='custom'){
+    const f = state.custom.from ? new Date(state.custom.from).getTime() : 0;
+    const t = state.custom.to   ? new Date(state.custom.to).getTime() + DAY - 1 : Infinity;
+    return ts >= f && ts <= t;
+  }
+  return true;
+}
+function matchKw(r, kw){
+  const k = kw.toLowerCase();
+  return CAT[r.cat].label.includes(k)
+    || r.sid.toLowerCase().includes(k)
+    || r.time.includes(k)
+    || (r.file && r.file.toLowerCase().includes(k));
+}
+function applyFilter(){
+  let list = ALL_RECORDS.filter(r =>
+    (state.source==='all' || r.source===state.source) &&
+    inRange(r.ts) &&
+    (!state.kw || matchKw(r, state.kw))
+  );
+  const dir = state.sortDir==='asc' ? 1 : -1;
+  list.sort((a,b)=> state.sortKey==='conf' ? (a.conf-b.conf)*dir : (a.ts-b.ts)*dir);
+  state.filtered = list;
+  state.limit = Math.min(20, list.length);
+}
+
+/* ================= 工具条 ================= */
+function srcCounts(){
+  let list = ALL_RECORDS.filter(r => inRange(r.ts) && (!state.kw || matchKw(r, state.kw)));
+  return { all:list.length, realtime:list.filter(r=>r.source==='realtime').length, upload:list.filter(r=>r.source==='upload').length };
+}
+function renderToolbar(){
+  const c = srcCounts();
+  $('#sourceSeg').innerHTML = [
+    ['all',t('history.filter.all'),''], ['realtime',`${SRC.realtime.icon} ${SRC.realtime.label}`,'badge-realtime'], ['upload',`${SRC.upload.icon} ${SRC.upload.label}`,'badge-upload'],
+  ].map(([k,lab,cls])=>`
+    <button class="seg-item ${state.source===k?'active':''}" data-k="${k}">${lab}<span class="cnt badge ${cls}">${fmt(c[k])}</span></button>`).join('');
+  $('#rangeTabs').innerHTML = [
+    ['today',t('history.range.today')], ['7d',t('history.range.7d')], ['30d',t('history.range.30d')], ['custom',t('history.range.custom')],
+  ].map(([k,lab])=>`<button class="tab ${state.range===k?'active':''}" data-k="${k}">${lab}</button>`).join('');
+  $('#dateWrap').hidden = state.range !== 'custom';
+  $('#btnViewList').classList.toggle('active', state.view==='list');
+  $('#btnViewWall').classList.toggle('active', state.view==='wall');
+}
+
+/* ================= B 会话聚合 ================= */
+function groupSessions(){
+  const map = {};
+  state.filtered.forEach(r => { (map[r.sid] = map[r.sid] || []).push(r); });
+  return Object.values(map);   // filtered 已按时间倒序 → 会话新→旧
+}
+function topCat(list){
+  const c = {recyclable:0,kitchen:0,harmful:0,other:0};
+  list.forEach(r => c[r.cat]++);
+  let t=CATS[0]; CATS.forEach(k=>{ if(c[k]>c[t]) t=k; }); return t;
+}
+function subRow(r){
+  const [st,cls] = statusOf(r);
+  return `<div class="sub-row" data-id="${r.id}">
+    <span class="mono">${r.time}</span>
+    <span class="cat-dot" style="background:${CAT[r.cat].color}"></span>
+    <span>${CAT[r.cat].label}</span>
+    <span class="mono conf">${r.conf.toFixed(2)}</span>
+    <span class="badge ${cls}">${st}</span>
+  </div>`;
+}
+function renderSessions(){
+  const groups = groupSessions();
+  const box = $('#sessList');
+  if (state.collapsed){ box.innerHTML=''; return; }
+  box.innerHTML = groups.map(g => {
+    const s = SRC[g[0].source];
+    const start = g[0].ts, end = g[g.length-1].ts;
+    const dur = (end-start)/1000;
+    const top = topCat(g);
+    const avg = g.reduce((x,r)=>x+r.conf,0)/g.length;
+    const open = !!state.expand[g[0].sid];
+    return `
+      <div class="sess-row" data-sid="${g[0].sid}">
+        <span class="badge ${s.cls}">${s.icon} ${s.label}</span>
+        <span class="sess-sid mono">${g[0].sid}</span>
+        <span class="sess-time mono">${fmtHM(start)}–${fmtHM(end)}</span>
+        <span class="sess-dur mono">${fmtDur(dur)}</span>
+        <span class="sess-cnt mono">${t('history.targets', { n: g.length })}</span>
+        <span class="cat-dot" style="background:${CAT[top].color}"></span>
+        <span class="sess-top">${CAT[top].label}</span>
+        <span class="sess-conf mono">${avg.toFixed(2)}</span>
+        <span class="chev ${open?'open':''}">›</span>
+      </div>
+      <div class="sess-sub" data-sid="${g[0].sid}">${open ? g.map(subRow).join('') : ''}</div>`;
+  }).join('');
+}
+function toggleSession(sid){
+  const open = !state.expand[sid];
+  state.expand[sid] = open;
+  const sub = document.querySelector(`.sess-sub[data-sid="${sid}"]`);
+  const chev = document.querySelector(`.sess-row[data-sid="${sid}"] .chev`);
+  if (sub){
+    if (open){
+      const g = state.filtered.filter(r=>r.sid===sid);
+      sub.innerHTML = g.map(subRow).join('');
+      sub.style.maxHeight = sub.scrollHeight + 'px';   // 200ms 下滑展开
+    } else {
+      sub.style.maxHeight = '0px';
+    }
+  }
+  if (chev) chev.classList.toggle('open', open);
+}
+
+/* ================= C 明细表 ================= */
+function statusOf(r){ if (r.alert) return [t('common.status.alert'),'badge-red']; if (r.low) return [t('common.status.lowconf'),'badge-yellow']; return [t('common.status.normal'),'badge-green']; }
+function dispTime(r){ return r.ts >= startOfDay(Date.now()) ? r.time : r.date.slice(5)+' '+r.time; }
+function renderTable(){
+  const vis = state.filtered.slice(0, state.limit);
+  $('#tblSub').textContent = t('history.tblSub', { total: fmt(state.filtered.length), shown: fmt(vis.length) });
+  $('#tblBody').innerHTML = vis.map(r => {
+    const [st,cls] = statusOf(r), src = SRC[r.source];
+    return `<tr class="${state.highlightId===r.id?'hl':''}" data-id="${r.id}">
+      <td class="mono">${dispTime(r)}</td>
+      <td><span class="badge ${src.cls}">${src.icon} ${src.label}</span></td>
+      <td><span class="cat-dot" style="background:${CAT[r.cat].color}"></span>${CAT[r.cat].label}</td>
+      <td class="mono conf">${r.conf.toFixed(2)}</td>
+      <td class="mono">${r.sid}</td>
+      <td><div class="thumb36" style="--edge:${src.color}">${CAT[r.cat].label.charAt(0)}</div></td>
+      <td><span class="badge ${cls}">${st}</span></td>
+    </tr>`;
+  }).join('');
+  $$('#cardTable thead th[data-sort]').forEach(th => {
+    const ic = th.querySelector('.sortic');
+    ic.textContent = state.sortKey===th.dataset.sort ? (state.sortDir==='asc'?'▲':'▼') : '↕';
+  });
+}
+
+/* ================= E 缩略图墙 ================= */
+function renderWall(){
+  const vis = state.filtered.slice(0, state.limit);
+  $('#wallGrid').innerHTML = vis.map(r => {
+    const src = SRC[r.source];
+    return `<div class="wall-item ${state.highlightId===r.id?'hl':''}" data-id="${r.id}" style="--edge:${src.color}">
+      <span class="mini-badge badge ${src.cls}">${src.icon} ${src.label}</span>
+      <div class="wall-cap"><span class="cat-dot" style="background:${CAT[r.cat].color}"></span>${CAT[r.cat].label}<b>${r.conf.toFixed(2)}</b></div>
+    </div>`;
+  }).join('');
+}
+
+/* ================= 空状态 / 加载更多 ================= */
+function renderEmptyAndLoad(){
+  const empty = state.filtered.length === 0;
+  $('#viewList').hidden = empty || state.view==='wall';
+  $('#viewWall').hidden = empty || state.view==='list';
+  $('#emptyState').hidden = !empty;
+  const left = state.filtered.length - state.limit;
+  $('#loadMoreWrap').hidden = empty;
+  $('#btnLoadMore').disabled = left <= 0;
+  $('#btnLoadMore').textContent = left > 0 ? t('history.loadMore', { left: fmt(left) }) : t('history.loadedAll');
+}
+function loadMore(){
+  if (state.limit >= state.filtered.length) return;
+  state.limit = Math.min(state.filtered.length, state.limit + 20);
+  if (state.view==='list') renderTable(); else renderWall();
+  renderEmptyAndLoad();
+}
+
+/* ================= 右栏 F/G/H/I ================= */
+function renderSummary(){
+  const list = state.filtered;
+  const rt = list.filter(r=>r.source==='realtime').length, up = list.length-rt;
+  const avg = list.length ? list.reduce((s,r)=>s+r.conf,0)/list.length : 0;
+  const alerts = list.filter(r=>r.alert).length;
+  $('#sumTotal').textContent = fmt(list.length);
+  $('#sumRt').textContent = fmt(rt); $('#sumUp').textContent = fmt(up);
+  const tot = rt+up || 1;
+  $('#sumBar').innerHTML = `<i class="rt" style="width:${(rt/tot*100).toFixed(1)}%"></i><i class="up"></i>`;
+  $('#sumConf').textContent = avg ? avg.toFixed(2) : '—';
+  $('#sumAlert').textContent = fmt(alerts);
+}
+function hourlyFor(src, list){
+  const a = new Array(24).fill(0);
+  list.filter(r=>r.source===src).forEach(r => a[new Date(r.ts).getHours()]++);
+  return a;
+}
+function drawSpark(cv, series, color){
+  if (!cv) return;
+  const rect = cv.getBoundingClientRect(); if (!rect.width||!rect.height) return;
+  const dpr = window.devicePixelRatio||1;
+  cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  const max = Math.max(...series, 1);
+  const X = i => 2+(W-4)*(i/(series.length-1));
+  const Y = v => 3+(H-6)*(1-v/max);
+  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.lineCap='round';
+  ctx.beginPath();
+  series.forEach((v,i)=> i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)));
+  ctx.stroke();
+}
+function renderSource(){
+  const list = state.filtered;
+  const lab = t('history.range.' + state.range);
+  const rtN = list.filter(r=>r.source==='realtime').length, upN = list.length-rtN;
+  const dimRt = state.source==='upload', dimUp = state.source==='realtime';
+  $('#srcRows').innerHTML = `
+    <div class="src-row ${dimRt?'dim':''}">
+      <span class="src-ico" style="color:#E8542F;background:rgba(232,84,47,.14)">⚡</span>
+      <div class="sr-info"><div class="sr-name">${t('history.srcActive.rtName')}</div><div class="sr-cnt">${lab} ${fmt(rtN)} ${t('history.items')}</div></div>
+      <canvas class="sr-spark" data-src="rt"></canvas>
+    </div>
+    <div class="src-row ${dimUp?'dim':''}">
+      <span class="src-ico" style="color:#4C8DFF;background:rgba(76,141,255,.14)">⬆</span>
+      <div class="sr-info"><div class="sr-name">${t('history.srcActive.upName')}</div><div class="sr-cnt">${lab} ${fmt(upN)} ${t('history.items')}</div></div>
+      <canvas class="sr-spark" data-src="up"></canvas>
+    </div>`;
+  drawSpark(document.querySelector('.sr-spark[data-src="rt"]'), hourlyFor('realtime', list), '#E8542F');
+  drawSpark(document.querySelector('.sr-spark[data-src="up"]'), hourlyFor('upload', list), '#4C8DFF');
+}
+function renderCatTop(){
+  const c = {recyclable:0,kitchen:0,harmful:0,other:0};
+  state.filtered.forEach(r => c[r.cat]++);
+  const max = Math.max(1, ...CATS.map(k=>c[k]));
+  $('#catTop').innerHTML = CATS.map(k=>`
+    <div class="cat-row">
+      <div class="cat-hd"><span><span class="cat-dot" style="background:${CAT[k].color}"></span>${CAT[k].label}</span><span class="mono">${c[k]}</span></div>
+      <div class="bar-h"><i style="width:${Math.round(c[k]/max*100)}%;background:${CAT[k].color}"></i></div>
+    </div>`).join('');
+}
+function renderAlerts(){
+  const list = state.filtered.filter(r=>r.alert||r.low).slice(0,6);
+  $('#alertList').innerHTML = list.map(r => {
+    const [st,cls] = statusOf(r);
+    return `<div class="alert-item" data-id="${r.id}">
+      <span class="badge ${cls}">${st}</span>
+      <span class="mono">${r.time}</span>
+      <span class="cat-dot" style="background:${CAT[r.cat].color}"></span>
+      <span>${CAT[r.cat].label}</span>
+      <b class="mono">${r.conf.toFixed(2)}</b>
+    </div>`;
+  }).join('') || `<div class="alert-empty">${t('history.alertsEmpty')}</div>`;
+}
+
+/* ================= D 详情抽屉 ================= */
+function drawDrawerCanvas(rec){
+  const cv = $('#drawerCanvas');
+  const rect = cv.getBoundingClientRect(); if (!rect.width||!rect.height) return;
+  const dpr = window.devicePixelRatio||1;
+  cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height;
+  const g = ctx.createLinearGradient(0,0,W,H);
+  g.addColorStop(0,'#0d0d11'); g.addColorStop(1,'#030304');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(255,255,255,.03)'; ctx.lineWidth=1;
+  for (let x=0;x<=W;x+=W/16){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y=0;y<=H;y+=H/9){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  // 检测框（复用首页视频窗：2px 框 + 左上外侧色块标签）
+  const b = rec.box;
+  const x=b.x*W, y=b.y*H, w=b.w*W, h=b.h*H;
+  const color = CAT[rec.cat].color;
+  ctx.strokeStyle=color; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+  const label = CLS[rec.cat]+' '+rec.conf.toFixed(2);
+  ctx.font='600 11px system-ui,-apple-system,"Segoe UI",sans-serif'; ctx.textBaseline='middle';
+  const tw = ctx.measureText(label).width;
+  const lh=16, pad=5;
+  let ly = y-lh-1; if (ly<1) ly=y+1;
+  rr(ctx, x, ly, tw+pad*2, lh, 4); ctx.fillStyle=color; ctx.fill();
+  ctx.fillStyle='#fff';
+  ctx.fillText(label, x+pad, ly+lh/2+.5);
+}
+function renderDrawer(id){
+  const r = recordById(id); if (!r) return;
+  const src = SRC[r.source];
+  $('#drawerSub').textContent = `${r.date} ${r.time} · ${src.icon} ${src.label}`;
+  $('#drawerTitle').innerHTML = `${CAT[r.cat].label} <span class="drw-conf">${r.conf.toFixed(2)}</span>`;
+  drawDrawerCanvas(r);
+  $('#drawerInfo').innerHTML = `
+    <div><span>${t('history.drawer.src')}</span><b><span class="badge ${src.cls}">${src.icon} ${src.label}</span></b></div>
+    <div><span>${t('history.drawer.sid')}</span><b class="mono">${r.sid}</b></div>
+    <div><span>${t('history.drawer.time')}</span><b class="mono">${r.date} ${r.time}</b></div>
+    <div><span>${t('history.drawer.dur')}</span><b class="mono">${r.dur}ms</b></div>
+    <div><span>${t('history.drawer.model')}</span><b>YOLOv8n v2.1</b></div>
+    ${r.file?`<div><span>${t('history.drawer.file')}</span><b class="mono">${r.file}</b></div>`:''}`;
+  $('#drawerStrip').innerHTML = sessionRecords(r.sid).map(x => `
+    <div class="strip-item ${x.id===id?'active':''}" data-id="${x.id}" style="--edge:${SRC[x.source].color}">
+      <div class="si-cap"><span class="cat-dot" style="background:${CAT[x.cat].color}"></span>${CAT[x.cat].label}<b>${x.conf.toFixed(2)}</b></div>
+    </div>`).join('');
+}
+function openDrawer(id){
+  const r = recordById(id); if (!r) return;
+  state.drawer = id; state.highlightId = id;
+  $('#drawer').classList.add('open');
+  $('#drawerMask').classList.add('open');
+  renderDrawer(id);
+  renderTable(); renderWall();
+  if (state.view==='list'){
+    const row = document.querySelector(`#tblBody tr[data-id="${id}"]`);
+    if (row) row.scrollIntoView({block:'nearest'});
+  }
+}
+function closeDrawer(){
+  state.drawer = null; state.highlightId = null;
+  $('#drawer').classList.remove('open');
+  $('#drawerMask').classList.remove('open');
+  renderTable(); renderWall();
+}
+
+/* ================= CSV 导出 ================= */
+function exportCsv(){
+  const rows = state.filtered.slice(0, 1000);   // 上限 1000 行
+  const line = arr => arr.map(escCsv).join(',');
+  const body = [t('history.csvHead').split(',')]
+    .concat(rows.map(r => line([r.date+' '+r.time, SRC[r.source].label, CAT[r.cat].label, r.conf.toFixed(2), r.sid, r.file||'', statusOf(r)[0]])))
+    .join('\n');
+  const blob = new Blob(['﻿'+body], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = t('history.csvName', { date: `${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}` });
+  a.click();
+}
+
+/* ================= 总渲染 ================= */
+function renderAll(fade){
+  const empty = state.filtered.length === 0;
+  if (!empty){
+    if (state.view==='list'){ renderSessions(); renderTable(); }
+    else renderWall();
+  }
+  renderEmptyAndLoad();
+  renderSummary(); renderSource(); renderCatTop(); renderAlerts();
+  renderToolbar();
+  if (fade) reflow();
+}
+function reflow(){
+  ['#cardSess','#cardTable','#viewWall','#cardSummary','#cardSource','#cardCat','#cardAlerts'].forEach(sel=>{
+    const el = $(sel); if (!el) return;
+    el.classList.remove('reflow'); void el.offsetWidth; el.classList.add('reflow');
+  });
+}
+function setAndRefresh(fn, fade){
+  fn();
+  applyFilter();
+  renderAll(fade);
+}
+
+/* ================= 事件绑定 ================= */
+$('#sourceSeg').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'); if(b) setAndRefresh(()=>{ state.source=b.dataset.k; }, true); });
+$('#rangeTabs').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'); if(b) setAndRefresh(()=>{ state.range=b.dataset.k; }, true); });
+$('#dateFrom').addEventListener('change', e=>{ state.custom.from=e.target.value; state.range='custom'; applyFilter(); renderAll(true); });
+$('#dateTo').addEventListener('change', e=>{ state.custom.to=e.target.value; state.range='custom'; applyFilter(); renderAll(true); });
+let kwT=null;
+$('#searchInput').addEventListener('input', e=>{
+  clearTimeout(kwT);
+  kwT=setTimeout(()=>{ state.kw=e.target.value.trim().toLowerCase(); applyFilter(); renderAll(false); }, 250);
+});
+$('#btnViewList').addEventListener('click', ()=>{ if(state.view==='list')return; state.view='list'; renderAll(false); });
+$('#btnViewWall').addEventListener('click', ()=>{ if(state.view==='wall')return; state.view='wall'; renderAll(false); });
+$('#btnExport').addEventListener('click', ()=> API.exportCSV({source:state.source, range:state.range, kw:state.kw}));
+
+/* 会话行：折叠 / 展开 / 子行开抽屉 */
+$('#sessList').addEventListener('click', e=>{
+  const srow = e.target.closest('.sess-row[data-sid]');
+  if (srow){ toggleSession(srow.dataset.sid); return; }
+  const ssub = e.target.closest('.sub-row[data-id]');
+  if (ssub) openDrawer(ssub.dataset.id);
+});
+$('#sessToggle').addEventListener('click', ()=>{
+  state.collapsed = !state.collapsed;
+  $('#sessToggle').textContent = state.collapsed ? t('history.sessExpand') : t('history.sessCollapse');
+  renderSessions();
+});
+$('#tblBody').addEventListener('click', e=>{ const tr=e.target.closest('tr[data-id]'); if(tr) openDrawer(tr.dataset.id); });
+$('#wallGrid').addEventListener('click', e=>{ const it=e.target.closest('.wall-item[data-id]'); if(it) openDrawer(it.dataset.id); });
+$('#alertList').addEventListener('click', e=>{ const it=e.target.closest('.alert-item[data-id]'); if(it) openDrawer(it.dataset.id); });
+$('#drawerStrip').addEventListener('click', e=>{ const it=e.target.closest('.strip-item[data-id]'); if(it) openDrawer(it.dataset.id); });
+
+/* 排序 */
+$('#cardTable thead').addEventListener('click', e=>{
+  const th = e.target.closest('th[data-sort]'); if (!th) return;
+  const k = th.dataset.sort;
+  if (state.sortKey===k) state.sortDir = state.sortDir==='asc'?'desc':'asc';
+  else { state.sortKey=k; state.sortDir='desc'; }
+  setAndRefresh(()=>{}, true);
+});
+
+/* 抽屉关闭 */
+$('#drawerClose').addEventListener('click', closeDrawer);
+$('#drawerMask').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeDrawer(); });
+
+/* 空状态清除筛选 */
+$('#btnClear').addEventListener('click', ()=>{
+  state.source='all'; state.range='today'; state.custom={from:'',to:''}; state.kw='';
+  $('#searchInput').value=''; $('#dateFrom').value=''; $('#dateTo').value='';
+  applyFilter(); renderAll(true);
+});
+
+/* 加载更多 + 触底自动 */
+$('#btnLoadMore').addEventListener('click', loadMore);
+let autoLoadPending=false, scT=null;
+window.addEventListener('scroll', ()=>{
+  clearTimeout(scT);
+  scT = setTimeout(()=>{
+    if (state.filtered.length > state.limit &&
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 300 &&
+        !autoLoadPending){
+      autoLoadPending = true;
+      loadMore();
+      setTimeout(()=>{ autoLoadPending=false; }, 800);
+    }
+  }, 180);
+});
+
+/* 抽屉画布响应式重绘 */
+let rsT=null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(rsT);
+  rsT = setTimeout(()=>{ if (state.drawer) drawDrawerCanvas(recordById(state.drawer)); }, 150);
+});
+
+/* ================= 初始化 ================= */
+applyFilter();
+renderAll(true);
+
+/* ================= 语言切换：重刷缓存文本 + 全量重渲染 ================= */
+function refreshLang(){
+  Object.keys(CAT).forEach(k => { CAT[k].label = t('common.cat.' + k); });
+  Object.keys(SRC).forEach(k => { SRC[k].label = t('common.src.' + k); });
+  I18N.applyStatic();
+  renderAll(true);                                   // 会话聚合 / 明细 / 墙 / 右栏 / 工具条
+  if (state.drawer) renderDrawer(state.drawer);      // 抽屉打开时同步语言
+}
+document.addEventListener('wv:lang', refreshLang);
+</script>
+</body>
+</html>

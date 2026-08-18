@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<!--
+  ================================================================
+  数据概览页 数据概览.html ｜ 垃圾分类识别系统（演示版 · 全部假数据）
+  单文件交付：内联 CSS + JS，所有图表均为原生 canvas 自绘，无外部依赖。
+  打开方式：浏览器直接打开本文件即可。
+
+  ─────────────────────────────────────────────
+  【组件清单】(为后续 React 复现)
+  1  Sidebar      左侧 88px 图标导航（当前页 📊 橙底高亮）
+  2  Topbar       顶栏（系统名小字 + 页面名大字 / 月亮 / 铃铛红点 / 橙头像）
+  3  ToolbarCard  工具条卡：来源分段控件(带计数徽章) + 时间tab + 自动刷新switch + 导出CSV
+  4  KpiGroup     KPI 四卡（灰标签 + 右上徽章 + 32px 大数字 + 底部 sparkline，随来源整组切换）
+  5  CatBarCard   类别分布柱状图（4 柱固定色 + 柱顶数值 + hover tooltip + 最高柱橙光）
+  6  SrcCard      来源对比卡（双大数 + 占比徽章 / 橙蓝堆叠横条 / 双折线趋势 + hover 竖虚线）
+  7  HourCard     24 小时分布卡（全部=橙蓝堆叠柱 / 实时=橙线 / 上传=蓝线 + 当前时刻橙虚线）
+  8  HeatCard     类别×时段热力���（4×24 圆角格，灰→类别色渐变，行标签可点击聚焦）
+  9  DetailTable  类别明细表（类别/识别量/占比/来源占比split条/峰值时段/周同比徽章，行点击聚焦）
+  10 DatasetCard  数据集构成卡（四色环 + 中心 11,730 + 三列图例，静态不随筛选变化，聚焦段加粗）
+  11 SrcActiveCard 来源活跃卡（⚡/⬆ 图标徽章 + 名称 + 今日次数 + sparkline，未选中行降透明）
+  12 QualityCard  数据质量卡（三条圆头横条 + 右侧数值，静态）
+  13 LiveFeedCard 实时动态卡（时间 + 来源徽章 + 类别色点 + 置信度，实时2-4s/条、上传偶尔批量，旧条目淡出）
+  14 通用          Badge / 分段控件 / switch / Tooltip(绝对定位) / SplitBar 双色条 / Pulse 跳动动画
+
+  ─────────────────────────────────────────────
+  【状态清单】(统一挂在 state 对象下)
+  - source         来源筛选: 'all'|'realtime'|'upload'
+  - range          时间范围: 'day'|'week'|'month'
+  - focus          类别聚焦: null | 'recyclable'|'kitchen'|'harmful'|'other'
+  - auto           自动刷新开关
+  - tick           自动刷新/换范围时的随机种子计数（数据漂移）
+  - base           数据缓存 { rt:{profile{cat:[24]}}, up:{profile{cat:[24]}} }
+  - live           实时动态累计 { rt, up, upBatch } —— 驱动 KPI +1 跳动
+  - catRects       C① 柱 hit 区缓存（hover tooltip）
+  - trendHover     C② 悬停小时索引（-1=无）
+  - hourHover      D① 悬停小时索引
+  - heatHover      D② 悬停 {r,c}
+
+  ─────────────────────────────────────────────
+  【API 清单】(window.API，全部假数据模拟，注明将来后端路径)
+  - API.getOverview(q)        → GET /api/stats/overview?source=&range=      KPI 四卡
+  - API.getCategory(q)        → GET /api/stats/category?source=&range=      类别分布
+  - API.getHourly(q)          → GET /api/stats/hourly?source=&range=        24h 分布
+  - API.getHeatmap(q)         → GET /api/stats/heatmap?source=&range=       类别×时段热力图
+  - API.getSourceCompare(q)   → GET /api/stats/source-compare?source=&range= 来源对比
+  - API.getDataset()          → GET /api/dataset/overview                   数据集构成(静态)
+  - API.getQuality()          → GET /api/dataset/quality                    数据质量(静态)
+  - API.getLiveFeed()         → SSE/WS /api/feed/stream                     实时动态流
+  ================================================================
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="overview.title">垃圾分类识别系统 · 数据概览</title>
+<!-- 主题预置 + 统一外壳样式（body.light 待 DOM 就绪再补，避免闪烁） -->
+<script>try{if((localStorage.getItem('wv_theme')||'')==='light'){document.documentElement.setAttribute('data-theme','light');var _f=function(){document.body.classList.add('light');};if(document.body)_f();else document.addEventListener('DOMContentLoaded',_f);}}catch(e){}</script>
+<link rel="stylesheet" href="_shell.css">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --bg:#0B0B0D; --card:#17171B; --block:#1E1E23;
+    --line:rgba(255,255,255,.06);
+    --tx1:#F5F5F7; --tx2:#B8B8C0; --tx3:#8A8A93;
+    --orange:#E8542F; --green:#3DDC84; --yellow:#F5B841; --red:#FF4D4F; --blue:#4C8DFF;
+    --rt:#E8542F; --up:#4C8DFF;
+  }
+  html,body { background:var(--bg); color:var(--tx1); }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; font-size:13px; -webkit-font-smoothing:antialiased; }
+  button { font-family:inherit; color:inherit; }
+  .mono { font-variant-numeric:tabular-nums; }
+
+  /* ── 骨架：侧栏 / 顶栏 / 内容两列布局 均由统一外壳 _shell.css 提供 ── */
+
+  /* ── 卡片 ── */
+  .card { background:var(--card); border-radius:14px; padding:16px; }
+  .card-hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; }
+  .card-title { font-size:15px; font-weight:700; }
+  .card-sub { font-size:11px; color:var(--tx3); text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ── 工具条 ── */
+  .toolbar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .seg { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .seg-item { border:none; background:transparent; color:var(--tx3); font-size:12px; padding:6px 13px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:7px; }
+  .seg-item:hover { color:var(--tx2); }
+  .seg-item.active { background:var(--orange); color:#fff; }
+  .seg-item .cnt { font-size:10px; padding:1px 7px; border-radius:99px; font-variant-numeric:tabular-nums; }
+  .seg-item.active .cnt { background:rgba(255,255,255,.18); color:#fff; }
+  .tabs { display:inline-flex; background:var(--block); border-radius:10px; padding:3px; gap:2px; }
+  .tab { border:none; background:transparent; color:var(--tx3); font-size:12px; padding:5px 13px; border-radius:8px; cursor:pointer; }
+  .tab:hover { color:var(--tx2); }
+  .tab.active { background:var(--orange); color:#fff; }
+  .flex-sp { flex:1; }
+  .auto-lab { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tx2); cursor:pointer; user-select:none; }
+  .switch { position:relative; width:34px; height:20px; border-radius:99px; background:var(--block); cursor:pointer; transition:background .2s; flex-shrink:0; }
+  .switch::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .2s; }
+  .switch.on { background:var(--orange); }
+  .switch.on::after { transform:translateX(14px); }
+
+  .btn { border:none; cursor:pointer; border-radius:10px; font-size:12px; padding:8px 16px; transition:background .15s,color .15s; }
+  .btn-ghost { background:transparent; border:1px solid rgba(255,255,255,.12); color:var(--tx2); }
+  .btn-ghost:hover { background:var(--block); color:var(--tx1); }
+
+  /* ── 徽章 ── */
+  .badge { display:inline-block; font-size:11px; padding:2px 8px; border-radius:6px; line-height:1.6; white-space:nowrap; }
+  .badge-gray   { background:rgba(138,138,147,.14); color:var(--tx3); }
+  .badge-blue   { background:rgba(76,141,255,.14);  color:var(--blue); }
+  .badge-green  { background:rgba(61,220,132,.14);  color:var(--green); }
+  .badge-red    { background:rgba(255,77,79,.14);   color:var(--red); }
+  .badge-yellow { background:rgba(245,184,65,.14);  color:var(--yellow); }
+  .badge-realtime { background:rgba(232,84,47,.14); color:var(--rt); }
+  .badge-upload   { background:rgba(76,141,255,.14); color:var(--up); }
+  .cat-dot { display:inline-block; width:8px; height:8px; border-radius:2px; vertical-align:1px; }
+
+  /* ── B KPI ── */
+  .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .kpi-card { position:relative; padding:14px 16px 12px; }
+  .kpi-label { font-size:12px; color:var(--tx3); display:block; }
+  .kpi-badge { position:absolute; top:12px; right:12px; }
+  .kpi-num { font-size:32px; font-weight:700; margin:8px 0 2px; font-variant-numeric:tabular-nums; }
+  .kpi-spark { width:100%; height:34px; display:block; }
+  @keyframes pulse { 0%{transform:scale(1);} 35%{transform:scale(1.1);} 100%{transform:scale(1);} }
+  .pulse { animation:pulse .35s ease; }
+
+  /* ── C/D 双卡 ── */
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .cbox { position:relative; }
+  .cbox canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #catBox { height:212px; }
+  #trendBox { height:150px; margin-top:2px; }
+  #hourBox { height:172px; }
+  .chart-legend { position:absolute; top:6px; right:2px; display:flex; gap:12px; font-size:11px; color:var(--tx2); z-index:2; }
+  .chart-legend .ln::before { content:''; display:inline-block; width:14px; height:2px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+  .ln.rt::before { background:var(--rt); } .ln.up::before { background:var(--up); }
+
+  /* C② 来源对比 */
+  .src-top { display:flex; gap:12px; margin-bottom:12px; }
+  .src-num { flex:1; background:var(--block); border-radius:10px; padding:10px 13px; }
+  .src-num b { font-size:24px; font-weight:700; margin:0 8px; font-variant-numeric:tabular-nums; }
+  .src-num .tag { font-size:12px; color:var(--tx2); }
+  .splitbar { display:flex; height:10px; border-radius:99px; overflow:hidden; background:var(--block); }
+  .splitbar i.rt { background:var(--rt); }
+  .splitbar i.up { background:var(--up); }
+  .splitbar.wide { margin-bottom:12px; }
+  .splitbar.sm { width:92px; height:7px; cursor:pointer; }
+
+  /* D② 热力图 */
+  .heat-wrap { display:flex; gap:12px; }
+  .heat-labels { width:64px; flex-shrink:0; display:flex; flex-direction:column; justify-content:space-between; }
+  .heat-label { background:none; border:none; color:var(--tx3); font-size:12px; cursor:pointer; display:flex; align-items:center; gap:6px; height:29px; padding:0; text-align:left; }
+  .heat-label:hover { color:var(--tx1); }
+  .heat-label.on { color:var(--tx1); }
+  .heat-label.on .cat-dot { box-shadow:0 0 0 2px rgba(255,255,255,.35); }
+  .heat-box { flex:1; height:120px; position:relative; }
+  .heat-box canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+
+  /* ── E 明细表 ── */
+  .tbl-wrap { overflow:hidden; border-radius:10px; }
+  table { width:100%; border-collapse:separate; border-spacing:0; }
+  thead th { text-align:left; font-size:11px; font-weight:500; color:var(--tx3); background:var(--block); padding:8px 10px; white-space:nowrap; }
+  thead th:first-child { border-radius:8px 0 0 8px; }
+  thead th:last-child { border-radius:0 8px 8px 0; }
+  tbody td { padding:9px 10px; font-size:12px; color:var(--tx2); border-bottom:1px solid var(--line); }
+  tbody tr:last-child td { border-bottom:none; }
+  tbody tr:hover { background:var(--block); }
+  tbody tr.focused td { background:rgba(232,84,47,.07); }
+  tbody td:first-child { color:var(--tx1); cursor:pointer; }
+
+  /* ── 右栏 F 数据集构成 ── */
+  .ring-wrap { display:flex; align-items:center; gap:16px; }
+  .ring { position:relative; width:140px; height:140px; flex-shrink:0; }
+  .ring canvas { width:100%; height:100%; display:block; }
+  .ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ring-center b { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .ring-center span { font-size:10px; color:var(--tx3); margin-top:2px; }
+  .ring-legend { flex:1; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .rl-row { display:grid; grid-template-columns:auto 1fr auto auto; gap:8px; align-items:center; font-size:12px; }
+  .rl-name { color:var(--tx2); }
+  .rl-num { color:var(--tx1); text-align:right; font-variant-numeric:tabular-nums; }
+  .rl-pct { color:var(--tx3); text-align:right; min-width:34px; font-variant-numeric:tabular-nums; }
+
+  /* ── G 来源活跃 ── */
+  .src-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .src-row:last-child { border-bottom:none; }
+  .src-row.dim { opacity:.35; transition:opacity .3s; }
+  .src-ico { width:30px;height:30px;border-radius:9px; display:grid;place-items:center; font-size:14px; flex-shrink:0; }
+  .sr-info { flex:1; min-width:0; }
+  .sr-name { font-size:13px; color:var(--tx1); }
+  .sr-cnt { font-size:11px; color:var(--tx3); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .sr-spark { width:96px; height:30px; display:block; flex-shrink:0; }
+
+  /* ── H 数据质量 ── */
+  .q-row { margin-bottom:13px; }
+  .q-row:last-child { margin-bottom:0; }
+  .q-hd { display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px; }
+  .q-hd span:first-child { color:var(--tx2); }
+  .q-hd .mono { color:var(--tx1); }
+  .bar-h { height:6px; background:var(--block); border-radius:99px; overflow:hidden; }
+  .bar-h i { display:block; height:100%; border-radius:99px; transition:width .4s ease; }
+
+  /* ── I 实时动态 ── */
+  .feed { max-height:306px; overflow:hidden; }
+  .feed-item { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; font-size:12px; transition:opacity .5s, transform .5s; }
+  .feed-item:hover { background:var(--block); }
+  .feed-item.leaving { opacity:0; transform:translateY(10px); }
+  .feed-time { color:var(--tx3); font-variant-numeric:tabular-nums; width:42px; flex-shrink:0; }
+  .feed-conf { margin-left:auto; color:var(--tx2); font-variant-numeric:tabular-nums; }
+  .feed-live-dot { width:7px; height:7px; border-radius:50%; background:var(--blue); box-shadow:0 0 6px rgba(76,141,255,.8); }
+
+  /* ── 淡入 / tooltip ── */
+  @keyframes fadeIn { from{opacity:.3; transform:translateY(4px);} to{opacity:1; transform:none;} }
+  .reflow { animation:fadeIn .3s ease; }
+  .tip { position:fixed; z-index:99; pointer-events:none; background:var(--card); border:1px solid rgba(255,255,255,.1); color:var(--tx1); font-size:12px; padding:6px 10px; border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,.45); display:none; white-space:nowrap; line-height:1.7; }
+  .tip b { font-variant-numeric:tabular-nums; }
+
+  @media (max-width:1000px){ .kpi-grid{ grid-template-columns:repeat(2,1fr); } .duo{ grid-template-columns:1fr; } }
+  @media (max-width:560px){ .kpi-grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- 统一外壳：侧边栏 + 顶栏由 _shell.js 注入 -->
+  <aside class="sidebar" id="shellSidebar"></aside>
+  <div class="wrap">
+    <header class="topbar" id="shellTopbar"></header>
+
+    <div class="content">
+      <main class="main-col">
+        <!-- A 工具条 -->
+        <section class="card">
+          <div class="toolbar">
+            <div class="seg" id="sourceSeg"></div>
+            <div class="tabs" id="rangeTabs"></div>
+            <span class="flex-sp"></span>
+            <label class="auto-lab"><span data-i18n="overview.auto">自动刷新</span><span class="switch on" id="autoSwitch"></span></label>
+            <button class="btn btn-ghost" id="btnExport" data-i18n="overview.export">导出 CSV</button>
+          </div>
+        </section>
+
+        <!-- B KPI -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- C 双卡 -->
+        <div class="duo">
+          <section class="card" id="cardCat">
+            <div class="card-hd"><span class="card-title" data-i18n="overview.catTitle">类别分布</span><span class="card-sub" data-i18n="overview.catSub">hover 查看数量与占比</span></div>
+            <div class="cbox" id="catBox"><canvas id="catBar"></canvas></div>
+          </section>
+          <section class="card" id="cardSrc">
+            <div class="card-hd"><span class="card-title" data-i18n="overview.srcTitle">来源对比</span><span class="card-sub" data-i18n="overview.srcSub">橙=实时 ⚡ · 蓝=上传 ⬆</span></div>
+            <div id="srcTop"></div>
+            <div class="splitbar wide" id="srcSplit"></div>
+            <div class="cbox" id="trendBox">
+              <canvas id="trend"></canvas>
+              <div class="chart-legend"><span class="ln rt" data-i18n="overview.legend.rt">实时(密集连续)</span><span class="ln up" data-i18n="overview.legend.up">上传(突发尖峰)</span></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- D 双卡 -->
+        <div class="duo">
+          <section class="card" id="cardHour">
+            <div class="card-hd"><span class="card-title" data-i18n="overview.hourTitle">24 小时分布</span><span class="card-sub" data-i18n="overview.hourSub">橙竖虚线 = 当前时刻</span></div>
+            <div class="cbox" id="hourBox">
+              <canvas id="hourly"></canvas>
+              <div class="chart-legend" id="hourLegend"></div>
+            </div>
+          </section>
+          <section class="card" id="cardHeat">
+            <div class="card-hd"><span class="card-title" data-i18n="overview.heatTitle">类别 × 时段热力图</span><span class="card-sub" data-i18n="overview.heatSub">点行标签聚焦类别</span></div>
+            <div class="heat-wrap">
+              <div class="heat-labels" id="heatLabels"></div>
+              <div class="heat-box" id="heatBox"><canvas id="heatmap"></canvas></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- E 类别明细表 -->
+        <section class="card" id="cardTable">
+          <div class="card-hd"><span class="card-title" data-i18n="overview.tableTitle">类别明细</span><span class="card-sub" data-i18n="overview.tableSub">行点击 = 类别聚焦，再点取消</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th data-i18n="overview.th.cat">类别</th><th data-i18n="overview.th.count">识别量</th><th data-i18n="overview.th.share">占比</th><th data-i18n="overview.th.srcShare">来源占比</th><th data-i18n="overview.th.peak">峰值时段</th><th data-i18n="overview.th.yoy">周同比</th></tr></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- 右栏 -->
+      <aside class="right-col">
+        <!-- F 数据集构成 -->
+        <section class="card" id="cardDataset">
+          <div class="card-hd"><span class="card-title" data-i18n="overview.datasetTitle">数据集构成</span><span class="card-sub" data-i18n="overview.datasetSub">数据集静态 · 不随来源筛选变化</span></div>
+          <div class="ring-wrap">
+            <div class="ring">
+              <canvas id="ring"></canvas>
+              <div class="ring-center"><b>11,730</b><span data-i18n="overview.dataset.total">样本总量</span></div>
+            </div>
+            <div class="ring-legend" id="ringLegend"></div>
+          </div>
+        </section>
+
+        <!-- G 来源活跃 -->
+        <section class="card" id="cardSource">
+          <div class="card-hd"><span class="card-title" data-i18n="overview.srcActive">来源活跃</span></div>
+          <div id="srcRows"></div>
+        </section>
+
+        <!-- H 数据质量 -->
+        <section class="card" id="cardQuality">
+          <div class="card-hd"><span class="card-title" data-i18n="overview.quality">数据质量</span><span class="badge badge-blue" data-i18n="overview.static">静态</span></div>
+          <div id="qualityList"></div>
+        </section>
+
+        <!-- I 实时动态 -->
+        <section class="card" id="cardFeed">
+          <div class="card-hd"><span class="card-title" data-i18n="overview.feed">实时动态</span><span class="badge badge-blue"><span class="feed-live-dot"></span> live</span></div>
+          <div class="feed" id="feed"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script src="_i18n.js"></script>
+<script src="_shell.js"></script>
+<script>
+/* ================= 工具 ================= */
+const t  = I18N.t.bind(I18N);   // 动态文本翻译
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const sum = a => a.reduce((x,y)=>x+y, 0);
+const fmt = n => Number(n).toLocaleString('en-US');
+function hash(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31 + s.charCodeAt(i))>>>0; return h; }
+function seeded(seed){ let s = seed>>>0 || 1; return () => { s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+function hex2rgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+function mix(a,b,t){ const A=hex2rgb(a), B=hex2rgb(b); return `rgb(${Math.round(A[0]+(B[0]-A[0])*t)},${Math.round(A[1]+(B[1]-A[1])*t)},${Math.round(A[2]+(B[2]-A[2])*t)})`; }
+function nowHM(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function showTip(html, e){ const t=$('#tip'); t.innerHTML=html; t.style.display='block'; t.style.left=(e.clientX+12)+'px'; t.style.top=(e.clientY+14)+'px'; }
+function hideTip(){ $('#tip').style.display='none'; }
+
+/* ================= 常量：分类 / 来源 ================= */
+const CATS = ['recyclable','kitchen','harmful','other'];
+const CAT = {
+  recyclable:{ label:t('common.cat.recyclable'), color:'#3DDC84' },
+  kitchen:   { label:t('common.cat.kitchen'),    color:'#F5B841' },
+  harmful:   { label:t('common.cat.harmful'),    color:'#FF4D4F' },
+  other:     { label:t('common.cat.other'),      color:'#4C8DFF' },
+};
+const SRC = {
+  realtime:{ label:t('common.src.realtime'),   icon:'⚡', color:'#E8542F', cls:'badge-realtime' },
+  upload:  { label:t('common.src.upload'),     icon:'⬆', color:'#4C8DFF', cls:'badge-upload' },
+};
+// 来源 → 类别权重（实时：厨余/其他偏多；上传：更均衡）
+const CAT_W = {
+  realtime:{ recyclable:.23, kitchen:.33, harmful:.12, other:.32 },
+  upload:  { recyclable:.31, kitchen:.21, harmful:.25, other:.23 },
+};
+// 实时 0.60–0.95 / 上传 0.80–0.99
+const CONF = { realtime:{min:.60,max:.95}, upload:{min:.80,max:.99} };
+const RANGE_LABEL = { day:t('overview.range.day'), week:t('overview.range.week'), month:t('overview.range.month') };
+
+/* ================= 假数据生成器（两条性格流） ================= */
+// 实时：06-22 连续密集、中午/傍晚双峰；上传：9-18 工作时段集中、随机突发尖峰
+function hourWeight(source, h, rand){
+  if (source === 'realtime'){
+    const inDay = h>=6 && h<=22;
+    let w = inDay ? 1 : 0.06;
+    w *= 1 + 0.7*Math.exp(-((h-12)*(h-12))/6) + 0.8*Math.exp(-((h-19)*(h-19))/5);
+    w *= 0.75 + rand()*0.5;
+    return w;
+  }
+  const work = h>=9 && h<=18;
+  let w = work ? 1 : 0.03;
+  if (rand() < 0.3) w *= 1.7 + rand()*2.4;      // 突发批次尖峰
+  w *= 0.6 + rand()*0.8;
+  return w;
+}
+const TARGET = {                                   // 各来源 × 范围的识别总量
+  day:{realtime:1510, upload:831},                 // 合计 2,341
+  week:{realtime:11200, upload:6100},
+  month:{realtime:45600, upload:24300},
+};
+function gen(source, range){
+  const rand = seeded(hash(`${source}-${range}-${state.tick}`));
+  const profile = {};
+  CATS.forEach(cat => {
+    profile[cat] = new Array(24).fill(0);
+    for (let h=0;h<24;h++) profile[cat][h] = hourWeight(source,h,rand) * CAT_W[source][cat];
+  });
+  let raw = 0; CATS.forEach(c => raw += sum(profile[c]));
+  const k = TARGET[range][source] / raw;
+  CATS.forEach(cat => { profile[cat] = profile[cat].map(v => Math.round(v*k)); });
+  return { profile };
+}
+function sumHour(g){ const a=new Array(24).fill(0); CATS.forEach(c=>{ for(let h=0;h<24;h++) a[h]+=g.profile[c][h]; }); return a; }
+function buildBase(range){ return { rt:gen('realtime',range), up:gen('upload',range) }; }
+
+/* 当前筛选下的派生数据 */
+function derive(){
+  const {source, range} = state, {rt, up} = state.base;
+  const useRt = source!=='upload', useUp = source!=='realtime';
+  const combined = {};
+  CATS.forEach(cat => {
+    const a = new Array(24).fill(0);
+    if (useRt) rt.profile[cat].forEach((v,h)=>a[h]+=v);
+    if (useUp) up.profile[cat].forEach((v,h)=>a[h]+=v);
+    combined[cat] = a;
+  });
+  const rtHourly = sumHour(rt), upHourly = sumHour(up);
+  const catTotals = CATS.map(c => sum(combined[c]));
+  const total = sum(catTotals);
+  return { combined, rtHourly, upHourly, catTotals, total,
+           rtTotal:sum(rtHourly), upTotal:sum(upHourly), useRt, useUp, range };
+}
+/* 某类别跨两来源占比（始终 all-source，供 E 列使用） */
+function catSplit(cat){
+  const {rt, up} = state.base;
+  const r = sum(rt.profile[cat]), u = sum(up.profile[cat]);
+  return { rt:r, up:u, rtShare:r/(r+u||1) };
+}
+/* 周同比：固定种子模拟上周同期 */
+function prevDelta(cat){
+  const r = seeded(hash('prev-'+cat));
+  const delta = 0.85 + r()*0.32;
+  const pct = (delta-1)*100;
+  return { up: pct>=0, pct: Math.abs(pct).toFixed(1) };
+}
+function argmaxHour(arr){ let m=0; for(let i=1;i<arr.length;i++) if(arr[i]>arr[m]) m=i; return m; }
+function confSeries(mean, amp){ const r=seeded(hash('cs'+mean)); return Array.from({length:24},()=>clamp(mean+(r()-.5)*amp*2,0,1)); }
+function jitter(base, amp){ const r=seeded(hash('jk'+base)); return Array.from({length:24},()=>base+(r()-.5)*amp*2); }
+
+/* ================= API 封装（假数据，注明后端路径） ================= */
+const API = {
+  // KPI 四卡；TODO 替换为 GET /api/stats/overview?source=&range=
+  getOverview(q){ return Promise.resolve(buildKpis(q)); },
+  // 类别分布；TODO 替换为 GET /api/stats/category?source=&range=
+  getCategory(q){
+    const d = derive();
+    return CATS.map((cat,i)=>({ cat, count:d.catTotals[i], share:d.catTotals[i]/(d.total||1) }));
+  },
+  // 24h 分布；TODO 替换为 GET /api/stats/hourly?source=&range=
+  getHourly(q){ const d=derive(); return { rt:d.rtHourly, up:d.upHourly }; },
+  // 热力图；TODO 替换为 GET /api/stats/heatmap?source=&range=
+  getHeatmap(q){ return derive().combined; },
+  // 来源对比；TODO 替换为 GET /api/stats/source-compare?source=&range=
+  getSourceCompare(q){
+    const d=derive(); const tot=d.rtTotal+d.upTotal||1;
+    return { rt:d.rtTotal, up:d.upTotal, rtShare:d.rtTotal/tot, upShare:d.upTotal/tot, rtSeries:d.rtHourly, upSeries:d.upHourly };
+  },
+  // 数据集构成（静态）；TODO 替换为 GET /api/dataset/overview
+  getDataset(){ return Promise.resolve(DATASET); },
+  // 数据质量（静态）；TODO 替换为 GET /api/dataset/quality
+  getQuality(){ return Promise.resolve(QUALITY); },
+  // 实时动态流；TODO 替换为 SSE/WS /api/feed/stream
+  getLiveFeed(){ return Promise.resolve(null); },
+};
+
+/* 静态数据集（F / H） */
+const DATASET = { total:11730, counts:{recyclable:4820, kitchen:3110, harmful:2240, other:1560} };
+const QUALITY = [
+  { key:'annot',  label:t('overview.quality.annot'), val:'96%', pct:96, color:'#3DDC84' },
+  { key:'balance',label:t('overview.quality.balance'), val:'82%', pct:82, color:'#F5B841' },
+  { key:'dup',    label:t('overview.quality.dup'),   val:'3%',  pct:3,  color:'#3DDC84' },
+];
+
+/* ================= 全局状态 ================= */
+const state = {
+  source:'all', range:'day', focus:null, auto:true, tick:0,
+  base:null,
+  live:{ rt:0, up:0, upBatch:0 },
+  catRects:[], trendHover:-1, hourHover:-1, heatHover:null,
+};
+
+/* ================= B KPI ================= */
+function buildKpis(){
+  const d = derive(), live = state.live;
+  const cntAll = d.total + live.rt + live.up;
+  const rtBadge = `${SRC.realtime.icon} ${SRC.realtime.label}`;
+  const upBadge = `${SRC.upload.icon} ${SRC.upload.label}`;
+  if (state.source === 'all')
+    return { group:'all', cards:[
+      { label:t('overview.kpi.cumTotal'), badge:t('overview.kpi.cumBadge'),   bcls:'badge-gray',    num:fmt(128934 + live.rt + live.up), spark:addSeries(d.rtHourly,d.upHourly), live:'all-count', color:'#E8542F' },
+      { label:t('overview.kpi.todayTotal'), badge:'+8.2%', bcls:'badge-green', num:fmt(cntAll),      spark:addSeries(d.rtHourly,d.upHourly), live:'all-count', color:'#E8542F' },
+      { label:t('overview.kpi.avgConf'),  badge:'0.60–0.95', bcls:'badge-blue', num:'0.82', spark:confSeries(.82,.07), live:null, color:'#4C8DFF' },
+      { label:t('overview.kpi.datasetTotal'), badge:t('overview.kpi.static11k'), bcls:'badge-gray', num:'11,730', spark:[4820,3110,2240,1560], live:null, color:'#8A8A93' },
+    ]};
+  if (state.source === 'realtime')
+    return { group:'realtime', cards:[
+      { label:t('overview.kpi.sessions'),  badge:rtBadge, bcls:'badge-realtime', num:fmt(86 + live.rt), spark:d.rtHourly, live:'rt', color:'#E8542F' },
+      { label:t('overview.kpi.rtFps'),     badge:'FPS',   bcls:'badge-realtime', num:'24', spark:jitter(24,3), live:null, color:'#E8542F' },
+      { label:t('overview.kpi.inferTime'), badge:'ms',    bcls:'badge-blue',      num:'18.6', spark:jitter(18.6,1.4), live:null, color:'#4C8DFF' },
+      { label:t('overview.kpi.avgConf'),   badge:'0.60–0.95', bcls:'badge-blue', num:'0.78', spark:confSeries(.78,.07), live:null, color:'#4C8DFF' },
+    ]};
+  return { group:'upload', cards:[
+    { label:t('overview.kpi.upBatches'), badge:upBadge, bcls:'badge-upload', num:fmt(24 + live.upBatch), spark:d.upHourly, live:'upBatch', color:'#4C8DFF' },
+    { label:t('overview.kpi.upFiles'),   badge:upBadge, bcls:'badge-upload', num:fmt(d.upTotal + live.up), spark:d.upHourly, live:'up', color:'#4C8DFF' },
+    { label:t('overview.kpi.upPerBatch'), badge:t('overview.kpi.badgeTarget'), bcls:'badge-blue', num:'4.2', spark:jitter(4.2,.5), live:null, color:'#4C8DFF' },
+    { label:t('overview.kpi.avgConf'),   badge:'0.80–0.99', bcls:'badge-blue', num:'0.90', spark:confSeries(.90,.04), live:null, color:'#4C8DFF' },
+  ]};
+}
+function addSeries(a,b){ return a.map((v,i)=>v+b[i]); }
+function renderKpis(k, pulseKeys){
+  const groupCls = { all:'badge-gray', realtime:'badge-realtime', upload:'badge-upload' }[k.group];
+  $('#kpiGrid').innerHTML = k.cards.map((c,i)=>`
+    <div class="card kpi-card">
+      <span class="kpi-label">${c.label}</span>
+      <span class="kpi-badge badge ${c.bcls||groupCls}">${c.badge}</span>
+      <div class="kpi-num" data-idx="${i}">${c.num}</div>
+      <canvas class="kpi-spark" data-idx="${i}"></canvas>
+    </div>`).join('');
+  k.cards.forEach((c,i)=>{
+    const cv = document.querySelector(`.kpi-spark[data-idx="${i}"]`);
+    drawKpiSpark(cv, c.spark, c.color);
+  });
+  (pulseKeys||[]).forEach(key => {
+    k.cards.forEach((c,i)=>{
+      if (c.live===key){
+        const el = document.querySelector(`.kpi-num[data-idx="${i}"]`);
+        if (el) pulseEl(el);
+      }
+    });
+  });
+}
+function pulseEl(el){ el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+function drawKpiSpark(cv, series, color){
+  if (!cv) return;
+  const rect = cv.getBoundingClientRect(); if (!rect.width||!rect.height) return;
+  const dpr = window.devicePixelRatio||1;
+  cv.width = Math.round(rect.width*dpr); cv.height = Math.round(rect.height*dpr);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  if (!series || series.length<2) return;
+  const max = Math.max(...series,1);
+  const X = i => 2 + (W-4)*(i/(series.length-1));
+  const Y = v => 3 + (H-6)*(1-v/max);
+  ctx.beginPath();
+  series.forEach((v,i)=> i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)));
+  ctx.strokeStyle = color||'#4C8DFF'; ctx.lineWidth=1.4; ctx.lineJoin='round'; ctx.lineCap='round';
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(X(series.length-1), Y(series[series.length-1]), 1.8, 0, Math.PI*2);
+  ctx.fillStyle = color||'#4C8DFF'; ctx.fill();
+}
+
+/* ================= C① 类别分布柱状图 ================= */
+function drawCatBar(){
+  const cv=$('#catBar'); const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  const d=derive();
+  const max=Math.max(...d.catTotals,1);
+  const topPad=22, botPad=28, padL=14, padR=14;
+  const areaH=H-topPad-botPad, areaW=W-padL-padR;
+  const bw=Math.min(46, areaW/4*0.56);
+  const catRects=[];
+  const maxI = d.catTotals.indexOf(Math.max(...d.catTotals));
+  d.catTotals.forEach((v,i)=>{
+    const cx=padL+areaW*(i+.5)/4;
+    const h=Math.max(3, v/max*areaH);
+    const x=cx-bw/2, y=topPad+areaH-h;
+    const color=CAT[CATS[i]].color;
+    ctx.save();
+    ctx.globalAlpha = state.focus && state.focus!==CATS[i] ? .25 : 1;
+    if (i===maxI){ ctx.shadowColor='rgba(232,84,47,.55)'; ctx.shadowBlur=16; }
+    ctx.fillStyle=color; rr(ctx,x,y,bw,h,4); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = state.focus && state.focus!==CATS[i] ? .25 : 1;
+    ctx.fillStyle=color; ctx.font='600 11px system-ui,sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='bottom';
+    ctx.fillText(fmt(v), cx, y-4);
+    ctx.restore();
+    ctx.fillStyle='#8A8A93'; ctx.font='11px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+    ctx.fillText(CAT[CATS[i]].label, cx, topPad+areaH+8);
+    catRects.push({x, y, w:bw, cat:CATS[i], v});
+  });
+  // 底轴
+  ctx.strokeStyle='rgba(255,255,255,.07)';
+  ctx.beginPath(); ctx.moveTo(padL, topPad+areaH+2); ctx.lineTo(W-padR, topPad+areaH+2); ctx.stroke();
+  state.catRects = catRects;
+}
+
+/* ================= C② 来源对比 ================= */
+function renderSrcCard(sc){
+  $('#srcTop').innerHTML = `
+    <div class="src-num"><span class="tag">${SRC.realtime.icon} ${SRC.realtime.label}</span><b style="color:#E8542F">${fmt(sc.rt)}</b><span class="badge badge-realtime">${(sc.rtShare*100).toFixed(0)}%</span></div>
+    <div class="src-num"><span class="tag">${SRC.upload.icon} ${SRC.upload.label}</span><b style="color:#4C8DFF">${fmt(sc.up)}</b><span class="badge badge-upload">${(sc.upShare*100).toFixed(0)}%</span></div>`;
+  $('#srcSplit').innerHTML = `<i class="rt" style="width:${(sc.rtShare*100).toFixed(1)}%"></i><i class="up"></i>`;
+  drawTrend(sc);
+}
+function drawTrend(sc){
+  const cv=$('#trend'); const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  sc = sc || srcCompareData();
+  const padL=6,padR=6,padT=14,padB=24;
+  const max=Math.max(1, ...sc.rtSeries, ...sc.upSeries);
+  const X=i=>padL+(W-padL-padR)*(i/23);
+  const Y=v=>padT+(H-padT-padB)*(1-v/max);
+  ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
+  for(let g=0;g<=3;g++){ const gy=padT+(H-padT-padB)*g/3; ctx.beginPath(); ctx.moveTo(padL,gy); ctx.lineTo(W-padR,gy); ctx.stroke(); }
+  drawSeries(ctx, sc.upSeries,  X, Y, '#4C8DFF', state.source==='realtime'?0.2:1);   // 未选线 20%
+  drawSeries(ctx, sc.rtSeries, X, Y, '#E8542F', state.source==='upload'?0.2:1);
+  ctx.fillStyle='#8A8A93'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+  [0,6,12,18,24].forEach(h=>ctx.fillText(h+':00', X(h), padT+(H-padT-padB)+5));
+  if (state.trendHover>=0){
+    const hx=X(state.trendHover);
+    ctx.save(); ctx.strokeStyle='rgba(245,245,247,.4)'; ctx.setLineDash([3,3]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(hx,padT); ctx.lineTo(hx,H-padB); ctx.stroke(); ctx.restore();
+    [['rt','#E8542F'],['up','#4C8DFF']].forEach(([k,color])=>{
+      const s=k==='rt'?sc.rtSeries:sc.upSeries;
+      ctx.beginPath(); ctx.arc(hx, Y(s[state.trendHover]), 2.5, 0, Math.PI*2); ctx.fillStyle=color; ctx.fill();
+    });
+  }
+}
+function drawSeries(ctx, data, X, Y, color, alpha){
+  ctx.save(); ctx.globalAlpha=alpha;
+  ctx.strokeStyle=color; ctx.lineWidth=1.8; ctx.lineJoin='round'; ctx.lineCap='round';
+  ctx.beginPath();
+  data.forEach((v,i)=>{ i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)); });
+  ctx.stroke(); ctx.restore();
+}
+function srcCompareData(){
+  const d=derive(); const tot=d.rtTotal+d.upTotal||1;
+  return { rt:d.rtTotal, up:d.upTotal, rtShare:d.rtTotal/tot, upShare:d.upTotal/tot, rtSeries:d.rtHourly, upSeries:d.upHourly };
+}
+
+/* ================= D① 24 小时分布 ================= */
+function drawHourly(){
+  const cv=$('#hourly'); const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  const d=derive(), src=state.source;
+  const padL=6,padR=6,padT=16,padB=24;
+  const max=Math.max(1, ...d.rtHourly, ...d.upHourly);
+  const avail=H-padT-padB;
+  const cw=(W-padL-padR)/24;
+  const xOf=h=>padL+cw*h;
+  const yOf=v=>padT+avail*(1-v/max);
+  if (src==='all'){
+    for(let h=0;h<24;h++){
+      const bw=cw*0.62, x=xOf(h)+(cw-bw)/2;
+      const hr=d.rtHourly[h]/max*avail, hu=d.upHourly[h]/max*avail;
+      ctx.fillStyle='#E8542F'; rr(ctx,x,yOf(d.rtHourly[h]),bw,hr,2); ctx.fill();
+      ctx.fillStyle='#4C8DFF'; rr(ctx,x,yOf(d.rtHourly[h]+d.upHourly[h]),bw,hu,2); ctx.fill();
+    }
+  } else {
+    const s = src==='realtime'?d.rtHourly:d.upHourly;
+    const color = src==='realtime'?'#E8542F':'#4C8DFF';
+    ctx.strokeStyle=color; ctx.lineWidth=1.8; ctx.lineJoin='round'; ctx.lineCap='round';
+    ctx.beginPath();
+    s.forEach((v,i)=>{ const x=xOf(i), y=yOf(v); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+    ctx.stroke();
+  }
+  // x 轴
+  ctx.fillStyle='#8A8A93'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='top';
+  [0,6,12,18,24].forEach(h=>ctx.fillText(h+':00', xOf(h), padT+avail+6));
+  // 当前时刻：橙竖虚线 + 橙点
+  const now=new Date(); const t=now.getHours()+now.getMinutes()/60;
+  const tx=padL+(t/24)*(W-padL-padR);
+  ctx.save(); ctx.strokeStyle='#E8542F'; ctx.setLineDash([4,4]); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(tx,padT); ctx.lineTo(tx,padT+avail); ctx.stroke(); ctx.restore();
+  const hh=now.getHours();
+  const val = src==='all'? d.rtHourly[hh]+d.upHourly[hh] : (src==='realtime'?d.rtHourly[hh]:d.upHourly[hh]);
+  ctx.beginPath(); ctx.arc(tx, yOf(val), 3, 0, Math.PI*2); ctx.fillStyle='#E8542F'; ctx.fill();
+  // 悬停虚线
+  if (state.hourHover>=0){
+    const hx=xOf(state.hourHover);
+    ctx.save(); ctx.strokeStyle='rgba(245,245,247,.35)'; ctx.setLineDash([3,3]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(hx,padT); ctx.lineTo(hx,padT+avail); ctx.stroke(); ctx.restore();
+  }
+}
+function renderHourLegend(){
+  $('#hourLegend').innerHTML = state.source==='all'
+    ? `<span class="ln rt">${SRC.realtime.label}</span><span class="ln up">${SRC.upload.label}</span>`
+    : `<span class="ln ${state.source==='realtime'?'rt':'up'}">${SRC[state.source].icon} ${SRC[state.source].label}</span>`;
+}
+
+/* ================= D② 热力图 ================= */
+function renderHeatLabels(){
+  $('#heatLabels').innerHTML = CATS.map(c=>`
+    <button class="heat-label ${state.focus===c?'on':''}" data-cat="${c}">
+      <span class="cat-dot" style="background:${CAT[c].color}"></span>${CAT[c].label}
+    </button>`).join('');
+}
+function drawHeat(){
+  const cv=$('#heatmap'); const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  const comb=derive().combined;
+  const cols=24, rows=4, pad=2;
+  const cw=W/cols, ch=H/rows;
+  const maxCell=Math.max(1, ...CATS.map(c=>Math.max(...comb[c])));
+  CATS.forEach((cat,r)=>{
+    for(let c=0;c<cols;c++){
+      const t=comb[cat][c]/maxCell;
+      ctx.save();
+      ctx.globalAlpha = state.focus && state.focus!==cat ? .25 : 1;
+      ctx.fillStyle = mix('#26262C', CAT[cat].color, Math.pow(t,.8)*.85);
+      rr(ctx, c*cw+pad, r*ch+pad, cw-pad*2, ch-pad*2, 3); ctx.fill();
+      ctx.restore();
+    }
+  });
+  // 悬停格高亮
+  if (state.heatHover){
+    const {r,c}=state.heatHover;
+    ctx.strokeStyle='rgba(245,245,247,.75)'; ctx.lineWidth=1.5;
+    rr(ctx, c*cw+pad, r*ch+pad, cw-pad*2, ch-pad*2, 3); ctx.stroke();
+  }
+}
+
+/* ================= E 类别明细表 ================= */
+function renderTable(){
+  const d=derive();
+  $('#tableBody').innerHTML = CATS.map((cat,i)=>{
+    const v=d.catTotals[i];
+    const share=v/(d.total||1);
+    const s=catSplit(cat);
+    const pk=argmaxHour(d.combined[cat]);
+    const p=prevDelta(cat);
+    const focus=state.focus===cat;
+    return `<tr class="${focus?'focused':''}" data-cat="${cat}">
+      <td><span class="cat-dot" style="background:${CAT[cat].color}"></span>${CAT[cat].label}</td>
+      <td class="mono">${fmt(v)}</td>
+      <td class="mono">${(share*100).toFixed(1)}%</td>
+      <td><div class="splitbar sm" data-rt="${s.rt}" data-up="${s.up}"><i class="rt" style="width:${(s.rtShare*100).toFixed(0)}%"></i><i class="up"></i></div></td>
+      <td class="mono">${pk}:00</td>
+      <td><span class="badge ${p.up?'badge-green':'badge-red'}">${p.up?'↑ +':'↓ -'}${p.pct}%</span></td>
+    </tr>`;
+  }).join('');
+}
+
+/* ================= F 数据集构成（静态） ================= */
+function renderRingLegend(){
+  $('#ringLegend').innerHTML = CATS.map(c=>{
+    const n=DATASET.counts[c], pct=Math.round(n/DATASET.total*100);
+    return `<div class="rl-row">
+      <span class="cat-dot" style="background:${CAT[c].color}"></span>
+      <span class="rl-name">${CAT[c].label}</span>
+      <span class="rl-num">${fmt(n)}</span>
+      <span class="rl-pct">${pct}%</span>
+    </div>`;
+  }).join('');
+}
+function drawRing(){
+  const cv=$('#ring'); const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width, H=rect.height; ctx.clearRect(0,0,W,H);
+  const cx=W/2, cy=H/2, r=W/2-12;
+  let a0=-Math.PI/2;
+  CATS.forEach(cat=>{
+    const frac=DATASET.counts[cat]/DATASET.total;
+    const lw = state.focus===cat ? 22 : 13;
+    const a1=a0+frac*Math.PI*2;
+    ctx.strokeStyle=CAT[cat].color; ctx.lineWidth=lw; ctx.lineCap='butt';
+    ctx.beginPath(); ctx.arc(cx,cy,r, a0+0.03, a1-0.03); ctx.stroke();
+    a0=a1;
+  });
+}
+
+/* ================= G 来源活跃 ================= */
+function renderSrcRows(){
+  const d=derive();
+  const lab=RANGE_LABEL[state.range];
+  const dimRt = state.source==='upload';
+  const dimUp = state.source==='realtime';
+  $('#srcRows').innerHTML = `
+    <div class="src-row ${dimRt?'dim':''}">
+      <span class="src-ico" style="color:#E8542F;background:rgba(232,84,47,.14)">⚡</span>
+      <div class="sr-info"><div class="sr-name">${t('overview.srcActive.rtName')}</div><div class="sr-cnt">${lab} ${fmt(d.rtTotal)} ${t('overview.times')}</div></div>
+      <canvas class="sr-spark" data-src="rt"></canvas>
+    </div>
+    <div class="src-row ${dimUp?'dim':''}">
+      <span class="src-ico" style="color:#4C8DFF;background:rgba(76,141,255,.14)">⬆</span>
+      <div class="sr-info"><div class="sr-name">${t('overview.srcActive.upName')}</div><div class="sr-cnt">${lab} ${fmt(d.upTotal)} ${t('overview.times')}</div></div>
+      <canvas class="sr-spark" data-src="up"></canvas>
+    </div>`;
+  drawGSpark(document.querySelector('.sr-spark[data-src="rt"]'), d.rtHourly, '#E8542F');
+  drawGSpark(document.querySelector('.sr-spark[data-src="up"]'), d.upHourly, '#4C8DFF');
+}
+function drawGSpark(cv, series, color){
+  if (!cv) return;
+  const rect=cv.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(rect.width*dpr); cv.height=Math.round(rect.height*dpr);
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width,H=rect.height; ctx.clearRect(0,0,W,H);
+  const max=Math.max(...series,1);
+  const X=i=>2+(W-4)*(i/(series.length-1));
+  const Y=v=>3+(H-6)*(1-v/max);
+  ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.lineCap='round';
+  ctx.beginPath();
+  series.forEach((v,i)=>{ i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)); });
+  ctx.stroke();
+}
+
+/* ================= H 数据质量 ================= */
+function renderQuality(){
+  $('#qualityList').innerHTML = QUALITY.map(q=>`
+    <div class="q-row">
+      <div class="q-hd"><span>${q.label}</span><span class="mono">${q.val}</span></div>
+      <div class="bar-h"><i style="width:${Math.max(q.pct,3)}%;background:${q.color}"></i></div>
+    </div>`).join('');
+}
+
+/* ================= I 实时动态 ================= */
+function pickCat(src){
+  const w=CAT_W[src]; let r=Math.random(), acc=0;
+  for (const c of CATS){ acc+=w[c]; if (r<=acc) return c; }
+  return 'other';
+}
+function nextEntry(forceSrc){
+  let isRt;
+  if (forceSrc) isRt = forceSrc==='realtime';
+  else if (state.source==='all') isRt = Math.random()<0.62;
+  else if (state.source==='realtime') isRt = Math.random()<0.9;
+  else isRt = Math.random()<0.15;
+  const src = isRt?'realtime':'upload';
+  const conf = isRt ? CONF.realtime.min + Math.random()*(CONF.realtime.max-CONF.realtime.min)
+                    : CONF.upload.min   + Math.random()*(CONF.upload.max-CONF.upload.min);
+  return { time:nowHM(), src, cat:pickCat(src), conf };
+}
+function srcBadge(src){ return `<span class="badge ${SRC[src].cls}">${SRC[src].icon} ${SRC[src].label}</span>`; }
+function pushFeed(items){
+  const feed=$('#feed');
+  items.forEach(it=>{
+    const el=document.createElement('div');
+    el.className='feed-item';
+    el.innerHTML = `<span class="feed-time">${it.time}</span>${srcBadge(it.src)}
+      <span class="cat-dot" style="background:${CAT[it.cat].color}"></span>
+      <span>${CAT[it.cat].label}</span>
+      <span class="feed-conf">${it.conf.toFixed(2)}</span>`;
+    feed.insertBefore(el, feed.firstChild);
+  });
+  const kids=feed.querySelectorAll('.feed-item');
+  for (let i=11;i<kids.length;i++){
+    kids[i].classList.add('leaving');
+    setTimeout(()=>kids[i].remove(), 520);
+  }
+}
+function seedFeed(){
+  const items=[];
+  for (let i=0;i<6;i++) items.push(nextEntry());
+  items.sort((a,b)=>a.time<b.time?-1:1);
+  pushFeed(items);
+}
+function bumpKpi(src, n){
+  if (src==='realtime') state.live.rt += n; else state.live.up += n;
+  const k=buildKpis();
+  const els=document.querySelectorAll('#kpiGrid .kpi-num');
+  k.cards.forEach((c,i)=>{
+    const hit = c.live==='all-count' || (c.live==='rt'&&src==='realtime') || (c.live==='up'&&src==='upload');
+    if (hit && els[i]){ els[i].textContent=c.num; pulseEl(els[i]); }
+  });
+}
+function bumpBatch(){
+  state.live.upBatch += 1;
+  const k=buildKpis();
+  const els=document.querySelectorAll('#kpiGrid .kpi-num');
+  k.cards.forEach((c,i)=>{ if (c.live==='upBatch' && els[i]){ els[i].textContent=c.num; pulseEl(els[i]); } });
+}
+function feedLoop(){
+  const delay = 2000 + Math.random()*2000;      // 实时 2-4s 一条
+  setTimeout(()=>{
+    if (!document.hidden){                       // 后台时只重排，不插入，避免回切突刺
+      const it = nextEntry();
+      pushFeed([it]);
+      bumpKpi(it.src, 1);
+      if (it.src==='upload' && Math.random()<0.4){   // 上传偶尔批量 3-6 条
+        const n = 2 + Math.floor(Math.random()*4);
+        const batch=[];
+        for (let i=0;i<n;i++) batch.push(nextEntry('upload'));
+        pushFeed(batch);
+        bumpKpi('upload', n);
+        bumpBatch();
+      }
+    }
+    feedLoop();
+  }, delay);
+}
+
+/* ================= 工具条 / 总渲染 ================= */
+function rangeCounts(){
+  const rtT=sum(sumHour(state.base.rt)), upT=sum(sumHour(state.base.up));
+  return { all:rtT+upT, rt:rtT, up:upT };
+}
+function renderToolbar(){
+  const c=rangeCounts();
+  const items=[
+    { k:'all',      label:t('overview.filter.all'),        cnt:c.all, cls:'' },
+    { k:'realtime', label:`${SRC.realtime.icon} ${SRC.realtime.label}`, cnt:c.rt, cls:'badge-realtime' },
+    { k:'upload',   label:`${SRC.upload.icon} ${SRC.upload.label}`,     cnt:c.up, cls:'badge-upload' },
+  ];
+  $('#sourceSeg').innerHTML = items.map(it=>`
+    <button class="seg-item ${state.source===it.k?'active':''}" data-k="${it.k}">
+      ${it.label}<span class="cnt badge ${it.cls}">${fmt(it.cnt)}</span>
+    </button>`).join('');
+  const tabs=[['day',t('overview.range.day')],['week',t('overview.range.week')],['month',t('overview.range.month')]];
+  $('#rangeTabs').innerHTML = tabs.map(([k,l])=>
+    `<button class="tab ${state.range===k?'active':''}" data-k="${k}">${l}</button>`).join('');
+}
+function reflow(){
+  ['#cardCat','#cardSrc','#cardHour','#cardHeat','#cardTable','#cardSource','#kpiGrid'].forEach(sel=>{
+    const el=$(sel); if(!el) return;
+    el.classList.remove('reflow'); void el.offsetWidth; el.classList.add('reflow');
+  });
+}
+async function load(fade){
+  const q={source:state.source, range:state.range};
+  const [ov,cat,hour,heat,sc] = await Promise.all([
+    API.getOverview(q), API.getCategory(q), API.getHourly(q),
+    API.getHeatmap(q), API.getSourceCompare(q),
+  ]);
+  renderToolbar();
+  if (fade){
+    // 用户主动切换来源/时间：整组重建 + 300ms 淡入（按规格）
+    renderKpis(ov, []);
+    drawCatBar();
+    renderSrcCard(sc);
+    renderHourLegend(); drawHourly();
+    renderHeatLabels(); drawHeat();
+    renderTable();
+    renderSrcRows();
+    reflow();
+  } else {
+    // 自动刷新：原位静默更新，避免页面闪动
+    refreshKpis(ov);
+    drawCatBar();
+    renderSrcCard(sc);
+    drawHourly();
+    drawHeat();
+    renderTable();
+    renderSrcRows();
+  }
+}
+/* 原位更新 KPI 数字与 sparkline，不重建卡片 DOM */
+function refreshKpis(k){
+  const els=document.querySelectorAll('#kpiGrid .kpi-num');
+  k.cards.forEach((c,i)=>{
+    if (els[i] && els[i].textContent !== c.num) els[i].textContent = c.num;
+    const cv=document.querySelector(`.kpi-spark[data-idx="${i}"]`);
+    drawKpiSpark(cv, c.spark, c.color);
+  });
+}
+function setFilter(key, val){
+  state[key]=val;
+  if (key==='range'){ state.tick+=1; state.base=buildBase(val); }
+  load(true);
+}
+function setFocus(cat){
+  state.focus = state.focus===cat ? null : cat;
+  drawCatBar(); drawHeat(); renderHeatLabels(); renderTable(); drawRing();
+}
+
+/* ================= 事件绑定 ================= */
+$('#sourceSeg').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'); if(b) setFilter('source', b.dataset.k); });
+$('#rangeTabs').addEventListener('click', e=>{ const b=e.target.closest('[data-k]'); if(b) setFilter('range', b.dataset.k); });
+$('#heatLabels').addEventListener('click', e=>{ const b=e.target.closest('[data-cat]'); if(b) setFocus(b.dataset.cat); });
+$('#tableBody').addEventListener('click', e=>{ const tr=e.target.closest('tr[data-cat]'); if(tr) setFocus(tr.dataset.cat); });
+
+$('#tableBody').addEventListener('mousemove', e=>{
+  const sb=e.target.closest('.splitbar');
+  if (sb) showTip(`${SRC.realtime.icon} ${SRC.realtime.label} <b>${fmt(+sb.dataset.rt)}</b> · ${SRC.upload.icon} ${SRC.upload.label} <b>${fmt(+sb.dataset.up)}</b>`, e);
+  else hideTip();
+});
+$('#tableBody').addEventListener('mouseleave', hideTip);
+
+$('#catBox').addEventListener('mousemove', e=>{
+  const rect=$('#catBar').getBoundingClientRect();
+  const px=e.clientX-rect.left;
+  const hit=state.catRects.find(r=>px>=r.x && px<=r.x+r.w);
+  if (hit){
+    const d=derive();
+    showTip(`${CAT[hit.cat].label} · <b>${fmt(hit.v)}</b> ${t('overview.times')} · ${(hit.v/(d.total||1)*100).toFixed(1)}%`, e);
+  } else hideTip();
+});
+$('#catBox').addEventListener('mouseleave', hideTip);
+
+$('#trendBox').addEventListener('mousemove', e=>{
+  const rect=$('#trend').getBoundingClientRect();
+  const i=clamp(Math.round((e.clientX-rect.left-6)/(rect.width-12)*23), 0, 23);
+  if (state.trendHover!==i){ state.trendHover=i; drawTrend(); }
+  const sc=srcCompareData();
+  showTip(`${SRC.realtime.icon} ${SRC.realtime.label} <b>${fmt(sc.rtSeries[i])}</b><br>${SRC.upload.icon} ${SRC.upload.label} <b>${fmt(sc.upSeries[i])}</b>`, e);
+});
+$('#trendBox').addEventListener('mouseleave', ()=>{ state.trendHover=-1; drawTrend(); hideTip(); });
+
+$('#hourBox').addEventListener('mousemove', e=>{
+  const rect=$('#hourly').getBoundingClientRect();
+  const i=clamp(Math.floor((e.clientX-rect.left)/rect.width*24), 0, 23);
+  if (state.hourHover!==i){ state.hourHover=i; drawHourly(); }
+  const d=derive();
+  showTip(`${String(i).padStart(2,'0')}:00 · ${SRC.realtime.icon} <b>${fmt(d.rtHourly[i])}</b> · ${SRC.upload.icon} <b>${fmt(d.upHourly[i])}</b>`, e);
+});
+$('#hourBox').addEventListener('mouseleave', ()=>{ state.hourHover=-1; drawHourly(); hideTip(); });
+
+$('#heatBox').addEventListener('mousemove', e=>{
+  const rect=$('#heatmap').getBoundingClientRect();
+  const c=clamp(Math.floor((e.clientX-rect.left)/rect.width*24), 0, 23);
+  const r=clamp(Math.floor((e.clientY-rect.top)/rect.height*4), 0, 3);
+  if (!state.heatHover || state.heatHover.r!==r || state.heatHover.c!==c){ state.heatHover={r,c}; drawHeat(); }
+  const v=derive().combined[CATS[r]][c];
+  showTip(`${CAT[CATS[r]].label} · ${String(c).padStart(2,'0')}:00 · <b>${fmt(v)}</b> ${t('overview.times')}`, e);
+});
+$('#heatBox').addEventListener('mouseleave', ()=>{ state.heatHover=null; drawHeat(); hideTip(); });
+
+function exportCsv(){
+  const d=derive();
+  const lines=[t('overview.csvHead').split(',')];
+  CATS.forEach((cat,i)=>{
+    const s=catSplit(cat), p=prevDelta(cat);
+    lines.push([
+      CAT[cat].label, d.catTotals[i], ((d.catTotals[i]/(d.total||1))*100).toFixed(1)+'%',
+      (s.rtShare*100).toFixed(1)+'%', ((1-s.rtShare)*100).toFixed(1)+'%',
+      argmaxHour(d.combined[cat])+':00', (p.up?'↑ +':'↓ -')+p.pct+'%',
+    ]);
+  });
+  const csv=lines.map(r=>r.join(',')).join('\n');
+  const blob=new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=t('overview.csvName'); a.click();
+}
+$('#btnExport').addEventListener('click', exportCsv);
+
+/* 自动刷新：5s 一次，数据微漂移 + 300ms 淡入 */
+let autoTimer=null;
+function setAuto(on){
+  $('#autoSwitch').classList.toggle('on', on);
+  clearInterval(autoTimer);
+  if (on) autoTimer=setInterval(()=>{
+    if (document.hidden) return;              // 标签页隐藏时跳过，避免回切突发刷新
+    state.tick+=1; state.base=buildBase(state.range); load(false);
+  }, 5000);
+}
+$('#autoSwitch').addEventListener('click', ()=>{ state.auto=!state.auto; setAuto(state.auto); });
+
+/* 画布响应式重绘 */
+let rsT=null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(rsT);
+  rsT=setTimeout(()=>{
+    drawCatBar(); drawTrend(); drawHourly(); drawHeat(); drawRing();
+    const k=buildKpis();
+    k.cards.forEach((c,i)=>{ const cv=document.querySelector(`.kpi-spark[data-idx="${i}"]`); if(cv) drawKpiSpark(cv,c.spark,c.color); });
+    renderSrcRows();
+  }, 150);
+});
+
+/* ================= 初始化 ================= */
+state.base = buildBase('day');
+setAuto(true);
+load(true);
+drawRing(); renderRingLegend(); renderQuality();
+seedFeed(); feedLoop();
+
+/* ================= 语言切换：重刷缓存文本 + 全量重渲染 ================= */
+function refreshLang(){
+  Object.keys(CAT).forEach(k => { CAT[k].label = t('common.cat.' + k); });
+  Object.keys(SRC).forEach(k => { SRC[k].label = t('common.src.' + k); });
+  Object.keys(RANGE_LABEL).forEach(k => { RANGE_LABEL[k] = t('overview.range.' + k); });
+  QUALITY.forEach(q => { q.label = t('overview.quality.' + q.key); });
+  I18N.applyStatic();
+  $('#feed').innerHTML = '';      // 重建实时动态（已插入条目按新语言）
+  seedFeed();
+  load(true);                     // 重建 KPI / 图表 / 表格 / 来源活跃 + 淡入
+  drawRing(); renderRingLegend(); renderQuality();
+}
+document.addEventListener('wv:lang', refreshLang);
+</script>
+</body>
+</html>

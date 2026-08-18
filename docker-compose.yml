@@ -1,0 +1,26 @@
+# 一键部署：backend（uvicorn 单 worker）+ nginx（托管前端 + /api 反代）
+# 用法：npm run build（前端）→ docker compose up -d → http://localhost
+services:
+  backend:
+    build: ./backend
+    volumes:
+      - ./backend/data:/app/backend/data
+      - ./backend/models:/app/backend/models
+      - ./backend/datasets:/app/backend/datasets
+      - ./backend/runs:/app/backend/runs
+    environment:
+      - WASTE_DATABASE_PATH=/app/backend/data/app.db
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./backend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/web/dist:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+    restart: unless-stopped

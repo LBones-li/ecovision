@@ -1,0 +1,11 @@
+# Docker 运行时依赖（API + 推理；torch 由 GPU 基镜像提供）
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+websockets>=12.0
+python-multipart>=0.0.9
+pydantic-settings>=2.4.0
+ultralytics>=8.2.0
+opencv-python-headless
+pillow
+numpy
+pyyaml
